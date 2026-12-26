@@ -6,6 +6,14 @@ import org.junit.Test
 
 class SharedLinksTest {
     @Test
+    fun separatesMarkdownAndInvisibleChatBoundaries() {
+        val a = "https://example.org/soup_(spicy)"
+        val b = "https://example.org/bread"
+        assertEquals(listOf(a, b), extractLinks("[soup]($a)[bread]($b)"))
+        assertEquals(listOf(a, b), extractLinks("$a\u200B$b"))
+    }
+
+    @Test
     fun preservesQueriesAndBalancedParenthesesInOrder() {
         val first = "https://example.org/pasta_(quick)?a=x%20y&b=2#steps"
         val second = "http://host:8080/recipe"

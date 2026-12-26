@@ -3,9 +3,9 @@ package au.aidan.norishcompanion.data
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val webLink = Regex(
-    """(?i)(?<![\p{L}\d])https?://[^\s\p{Z}<>"“”‘’`\\]+"""
+    """(?i)(?<![\p{L}\d])https?://[^\s\p{Z}\p{Cc}\u200B<>"“”‘’`\\]+"""
 )
-private val adjacentLinks = Regex("(?i)[,;](?=https?://)")
+private val adjacentLinks = Regex("""(?i)(?:[,;]|\)\[[^\]]*\]\()(?=https?://)""")
 
 fun extractLinks(text: String): List<String> = webLink.findAll(text)
     .flatMap { it.value.split(adjacentLinks) }

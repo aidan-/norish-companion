@@ -18,7 +18,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 
 fun serverUrl(input: String): HttpUrl? {
     val text = input.trim()
@@ -59,6 +61,18 @@ private fun JsonObject.recipeName() =
     ((get("recipe") as? JsonObject)?.get("name") as? JsonPrimitive)
         ?.takeIf { it.isString }?.content?.take(200)
 
+private val receiptId = Regex("[a-zA-Z0-9_-]{1,128}")
+
+// OkHttp can follow a 503 Retry-After: 0 even with connection retries disabled.
+private class ImportBody(private val json: String) : RequestBody() {
+    override fun contentType() = "application/json; charset=utf-8".toMediaType()
+    override fun contentLength() = json.toByteArray().size.toLong()
+    override fun isOneShot() = true
+    override fun writeTo(sink: BufferedSink) {
+        sink.writeUtf8(json)
+    }
+}
+
 class NorishApi {
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
@@ -75,7 +89,7 @@ class NorishApi {
             val request = Request.Builder()
                 .url(endpoint.build())
                 .header("x-api-key", connection.key)
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .post(ImportBody(payload.toString()))
                 .build()
             val unknown = ImportResponse(Stage.Unknown, note = "Check Norish before trying again.")
             try {
@@ -85,7 +99,7 @@ class NorishApi {
                             val json = Json.parseToJsonElement(response.body?.string().orEmpty())
                                 as? JsonObject ?: return@use unknown
                             val id = (json["recipeId"] as? JsonPrimitive)?.takeIf { it.isString }
-                                ?.content?.takeIf { it.isNotBlank() } ?: return@use unknown
+                                ?.content?.takeIf(receiptId::matches) ?: return@use unknown
                             when ((json["status"] as? JsonPrimitive)?.content) {
                                 "queued" -> ImportResponse(Stage.Queued, id)
                                 "exists" -> ImportResponse(
@@ -100,6 +114,7 @@ class NorishApi {
                             Stage.Failed,
                             note = "Access denied. Check your API key and permissions."
                         )
+                        408 -> unknown
                         429 -> ImportResponse(
                             Stage.Failed,
                             note = "Too many requests. Try again later."
@@ -122,6 +137,7 @@ class NorishApi {
 
     suspend fun status(connection: Connection, id: String, waitSeconds: Int = 5): ImportResponse? =
         withContext(Dispatchers.IO) {
+            if (!receiptId.matches(id)) return@withContext null
             val url = connection.server.newBuilder().addPathSegments("api/v1/recipes/import/status")
                 .addPathSegment(id).addQueryParameter("wait", waitSeconds.toString()).build()
             val request = Request.Builder().url(url).header("x-api-key", connection.key).build()

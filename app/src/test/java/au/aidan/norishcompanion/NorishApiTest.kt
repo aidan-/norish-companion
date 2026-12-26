@@ -2,6 +2,7 @@ package au.aidan.norishcompanion
 
 import au.aidan.norishcompanion.data.Connection
 import au.aidan.norishcompanion.data.NorishApi
+import au.aidan.norishcompanion.data.Stage
 import au.aidan.norishcompanion.data.serverUrl
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -13,6 +14,30 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NorishApiTest {
+    @Test
+    fun unavailableServerCannotReplayAnImport() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+            server.enqueue(MockResponse().setBody("""{"status":"queued","recipeId":"second"}"""))
+            val connection = Connection(server.url("/"), "secret", true)
+            val result = NorishApi().importUrl(connection, "https://example.org/soup")
+            assertEquals(1, server.requestCount)
+            assertEquals(Stage.Unknown, result.stage)
+        }
+    }
+
+    @Test
+    fun rejectsUnusableReceiptsAndMismatchedStatus() = runTest {
+        MockWebServer().use { server ->
+            val api = NorishApi()
+            val connection = Connection(server.url("/"), "secret", true)
+            server.enqueue(MockResponse().setBody("""{"status":"queued","recipeId":".."}"""))
+            server.enqueue(MockResponse().setBody("""{"status":"completed","recipeId":"other"}"""))
+            assertEquals(Stage.Unknown, api.importUrl(connection, "https://example.org/").stage)
+            assertNull(api.status(connection, "job"))
+        }
+    }
+
     @Test
     fun enforceServerBoundaries() {
         listOf(

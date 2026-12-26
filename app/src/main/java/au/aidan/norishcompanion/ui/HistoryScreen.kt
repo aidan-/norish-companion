@@ -112,7 +112,7 @@ fun HistoryScreen(
     refreshHistory: suspend () -> Boolean = { true }
 ) {
     var selected by rememberSaveable { mutableStateOf(initialSelection) }
-    var confirm by rememberSaveable { mutableStateOf(false) }
+    var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val entry = history.find { it.share.id == selected }
     BackHandler(entry != null) { selected = null }
     Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight().padding(18.dp)) {
@@ -140,7 +140,7 @@ fun HistoryScreen(
                     TextButton(onClick = { selected = null }) { Text("Back") }
                     Spacer(Modifier.weight(1f))
                 }
-                TextButton(onClick = { confirm = true }) {
+                TextButton(onClick = { deleteTarget = entry?.share?.id.orEmpty() }) {
                     Text(if (entry == null) "Clear history" else "Delete entry")
                 }
             }
@@ -213,10 +213,11 @@ fun HistoryScreen(
             }
         }
     }
-    if (confirm) {
+    deleteTarget?.let { target ->
+        // Keep the exact scope the user picked, even if Room reloads during recreation.
         AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(if (entry == null) "Clear all history?" else "Delete this entry?") },
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(if (target.isEmpty()) "Clear all history?" else "Delete this entry?") },
             text = {
                 Text(
                     "Removes local records and stops pending work. Recipes already sent to Norish are kept."
@@ -224,12 +225,12 @@ fun HistoryScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    actions.delete(entry?.share?.id)
+                    actions.delete(target.ifEmpty { null })
                     selected = null
-                    confirm = false
+                    deleteTarget = null
                 }) { Text("Delete") }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
         )
     }
 }

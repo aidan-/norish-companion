@@ -69,8 +69,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             return Result.success()
         }
         if (attempt.stage == Stage.Pending) {
-            dao.update(attempt.copy(stage = Stage.Sending))
-            if (dao.find(id) == null) return Result.success()
+            if (dao.claim(id, connection.id) != 1) return Result.success()
             val result = api.importUrl(connection, attempt.url)
             attempt = attempt.copy(
                 stage = result.stage,

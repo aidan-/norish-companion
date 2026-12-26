@@ -80,6 +80,13 @@ abstract class HistoryDao {
     abstract suspend fun owner(shareId: String): String?
 
     @Query(
+        """UPDATE Attempt SET stage = 'Sending'
+           WHERE id = :id AND stage = 'Pending'
+           AND shareId IN (SELECT id FROM ShareRecord WHERE connectionId = :connectionId)"""
+    )
+    abstract suspend fun claim(id: String, connectionId: String): Int
+
+    @Query(
         "SELECT id FROM Attempt WHERE stage IN ('Pending','Sending','Queued','Active') AND paused = 0"
     )
     abstract suspend fun unfinished(): List<String>
