@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -68,7 +69,8 @@ fun HistoryScreen(
     var confirm by rememberSaveable { mutableStateOf(false) }
     val entry = history.find { it.share.id == selected }
     BackHandler(entry != null) { selected = null }
-    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(18.dp)) {
+    val height = if (history.isEmpty()) Modifier else Modifier.fillMaxHeight()
+    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().then(height).padding(18.dp)) {
         Text(
             if (entry == null) "Import history" else "Import details",
             style = MaterialTheme.typography.headlineMedium,
