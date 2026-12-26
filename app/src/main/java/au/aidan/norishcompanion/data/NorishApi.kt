@@ -36,14 +36,28 @@ fun serverUrl(input: String): HttpUrl? {
     return url.newBuilder().encodedPath("$path/").build()
 }
 
-class Connection(val server: HttpUrl, val key: String, val allowHttp: Boolean) {
+class Connection(
+    val server: HttpUrl,
+    val key: String,
+    val allowHttp: Boolean,
+    val id: String = java.util.UUID.randomUUID().toString()
+) {
     init {
         require(server.isHttps || allowHttp)
         require(key.isNotEmpty() && key.all { it in '!'..'~' })
     }
 }
 
-data class ImportResponse(val message: String, val recipeId: String? = null)
+data class ImportResponse(
+    val stage: Stage,
+    val recipeId: String? = null,
+    val note: String? = null,
+    val name: String? = null
+)
+
+private fun JsonObject.recipeName() =
+    ((get("recipe") as? JsonObject)?.get("name") as? JsonPrimitive)
+        ?.takeIf { it.isString }?.content?.take(200)
 
 class NorishApi {
     private val client = OkHttpClient.Builder()
@@ -63,7 +77,7 @@ class NorishApi {
                 .header("x-api-key", connection.key)
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
                 .build()
-            val unknown = ImportResponse("Outcome unknown. Check Norish before trying again.")
+            val unknown = ImportResponse(Stage.Unknown, note = "Check Norish before trying again.")
             try {
                 client.newCall(request).execute().use { response ->
                     when (response.code) {
@@ -73,16 +87,27 @@ class NorishApi {
                             val id = (json["recipeId"] as? JsonPrimitive)?.takeIf { it.isString }
                                 ?.content?.takeIf { it.isNotBlank() } ?: return@use unknown
                             when ((json["status"] as? JsonPrimitive)?.content) {
-                                "queued" -> ImportResponse("Queued", id)
-                                "exists" -> ImportResponse("Already exists", id)
+                                "queued" -> ImportResponse(Stage.Queued, id)
+                                "exists" -> ImportResponse(
+                                    Stage.Exists,
+                                    id,
+                                    name = json.recipeName()
+                                )
                                 else -> unknown
                             }
                         }
                         401, 403 -> ImportResponse(
-                            "Access denied. Check your API key and permissions."
+                            Stage.Failed,
+                            note = "Access denied. Check your API key and permissions."
                         )
-                        429 -> ImportResponse("Too many requests. Try again later.")
-                        in 300..499 -> ImportResponse("Request rejected (HTTP ${response.code}).")
+                        429 -> ImportResponse(
+                            Stage.Failed,
+                            note = "Too many requests. Try again later."
+                        )
+                        in 300..499 -> ImportResponse(
+                            Stage.Failed,
+                            note = "Request rejected (HTTP ${response.code})."
+                        )
                         else -> unknown
                     }
                 }
@@ -91,7 +116,39 @@ class NorishApi {
             } catch (_: IllegalArgumentException) {
                 unknown
             } catch (_: SecurityException) {
-                ImportResponse("Check network permissions.")
+                ImportResponse(Stage.Failed, note = "Check network permissions.")
+            }
+        }
+
+    suspend fun status(connection: Connection, id: String): ImportResponse? =
+        withContext(Dispatchers.IO) {
+            val url = connection.server.newBuilder().addPathSegments("api/v1/recipes/import/status")
+                .addPathSegment(id).addQueryParameter("wait", "5").build()
+            val request = Request.Builder().url(url).header("x-api-key", connection.key).build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    val data = Json.parseToJsonElement(response.body?.string().orEmpty())
+                        as? JsonObject ?: return@use null
+                    if ((data["recipeId"] as? JsonPrimitive)?.content != id) return@use null
+                    when ((data["status"] as? JsonPrimitive)?.content) {
+                        "waiting" -> ImportResponse(Stage.Queued, id)
+                        "active" -> ImportResponse(Stage.Active, id)
+                        "completed" -> ImportResponse(Stage.Imported, id, name = data.recipeName())
+                        "failed" -> ImportResponse(
+                            Stage.Failed,
+                            id,
+                            "Norish could not import this recipe."
+                        )
+                        else -> null
+                    }
+                }
+            } catch (_: IOException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: SecurityException) {
+                null
             }
         }
 

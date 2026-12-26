@@ -20,6 +20,7 @@ private val Context.credentials by preferencesDataStore("connection")
 class CredentialStore(context: Context) {
     private val store = context.applicationContext.credentials
     private val url = stringPreferencesKey("server")
+    private val identity = stringPreferencesKey("connection-id")
     private val http = booleanPreferencesKey("http")
     private val ciphertext = byteArrayPreferencesKey("key")
     private val iv = byteArrayPreferencesKey("iv")
@@ -45,7 +46,12 @@ class CredentialStore(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, requireNotNull(data[iv])))
         cipher.updateAAD(address.toByteArray())
         val key = cipher.doFinal(requireNotNull(data[ciphertext])).decodeToString()
-        return Connection(requireNotNull(serverUrl(address)), key, data[http] == true)
+        return Connection(
+            requireNotNull(serverUrl(address)),
+            key,
+            data[http] == true,
+            data[identity] ?: "initial"
+        )
     }
 
     suspend fun save(connection: Connection?) {
@@ -57,6 +63,7 @@ class CredentialStore(context: Context) {
                 cipher.init(Cipher.ENCRYPT_MODE, secret())
                 cipher.updateAAD(address.toByteArray())
                 data[url] = address
+                data[identity] = connection.id
                 data[http] = connection.allowHttp
                 data[iv] = cipher.iv
                 data[ciphertext] = cipher.doFinal(connection.key.toByteArray())

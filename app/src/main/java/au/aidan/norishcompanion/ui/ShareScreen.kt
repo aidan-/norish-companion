@@ -28,15 +28,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import au.aidan.norishcompanion.data.Entry
 
 @Composable
 fun ShareScreen(
     review: ShareReview,
+    entry: Entry?,
     select: (Set<String>) -> Unit,
     submit: () -> Unit,
     dismiss: () -> Unit
 ) {
-    BackHandler { if (!review.sending) dismiss() }
+    BackHandler { if (!review.saving) dismiss() }
     val many = review.links.size > 1
     val choosing = many && !review.submitted
     val selected = review.selected
@@ -98,27 +100,31 @@ fun ShareScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(url)
                                     if (review.submitted) {
-                                        val result = review.results[url]
-                                        Text(
-                                            result?.message ?: "Pending",
-                                            color = if (result != null && result.recipeId == null) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            },
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        val result = entry?.attempts?.find { it.url == url }
+                                        if (result ==
+                                            null
+                                        ) {
+                                            Text("Pending")
+                                        } else {
+                                            AttemptStatus(result)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                if (review.sending) {
+                review.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (review.saving) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else if (review.submitted || links.isEmpty()) {
+                    if (review.submitted) Text("Follow progress in Import history.")
                     Button(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text("Done") }
                 } else {
+                    Text(
+                        "The original shared text and links will be saved on this device.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     Button(
                         onClick = submit,
                         enabled = selected.isNotEmpty(),

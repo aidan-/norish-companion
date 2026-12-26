@@ -50,7 +50,9 @@ class MainActivity : ComponentActivity() {
                 val form = model.form.collectAsStateWithLifecycle().value
                 val share = model.share.collectAsStateWithLifecycle().value
                 if (share != null && form.screen == Screen.History) {
-                    ShareScreen(share, model::select, model::submit) {
+                    val entries = model.history.collectAsStateWithLifecycle().value
+                    val entry = entries.find { it.share.id == share.recordId }
+                    ShareScreen(share, entry, model::select, model::submit) {
                         model.dismissShare()
                         if (model.share.value == null &&
                             intent.action == Intent.ACTION_SEND

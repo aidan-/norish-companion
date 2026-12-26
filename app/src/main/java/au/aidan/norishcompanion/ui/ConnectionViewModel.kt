@@ -3,16 +3,21 @@ package au.aidan.norishcompanion.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import au.aidan.norishcompanion.data.Attempt
 import au.aidan.norishcompanion.data.Connection
 import au.aidan.norishcompanion.data.CredentialStore
-import au.aidan.norishcompanion.data.ImportResponse
+import au.aidan.norishcompanion.data.History
+import au.aidan.norishcompanion.data.ImportWorker
 import au.aidan.norishcompanion.data.NorishApi
+import au.aidan.norishcompanion.data.ShareRecord
 import au.aidan.norishcompanion.data.extractLinks
 import au.aidan.norishcompanion.data.serverUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -22,10 +27,11 @@ data class ShareReview(
     val text: String,
     val links: List<String> = extractLinks(text),
     val selected: Set<String> = setOfNotNull(links.singleOrNull()),
-    val submitted: Boolean = false,
-    val results: Map<String, ImportResponse> = emptyMap()
+    val saving: Boolean = false,
+    val recordId: String? = null,
+    val error: String? = null
 ) {
-    val sending get() = submitted && results.size < selected.size
+    val submitted get() = saving || recordId != null
 }
 
 data class Form(
@@ -49,6 +55,9 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
     private val state = MutableStateFlow(Form(Screen.Loading))
     val form = state.asStateFlow()
     private var saved: Connection? = null
+    private val dao = History.open(application)
+    val history = dao.entries().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val connectionId get() = saved?.id
     private val pending = ArrayDeque<String>()
     private val review = MutableStateFlow<ShareReview?>(null)
     val share = review.asStateFlow()
@@ -69,24 +78,46 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
         val current = review.value ?: return
         val connection = saved ?: return
         if (current.submitted || current.selected.isEmpty()) return
-        val batch = current.copy(submitted = true)
-        review.value = batch
+        val record = ShareRecord(connection.id, current.text, current.links.joinToString("\n"))
+        val attempts = current.selected.map { Attempt(record.id, it) }
+        review.value = current.copy(saving = true, error = null)
         viewModelScope.launch {
-            val results = mutableMapOf<String, ImportResponse>()
-            for (url in batch.links.filter { it in batch.selected }) {
-                results[url] = api.importUrl(connection, url)
-                review.value = batch.copy(results = results.toMap())
+            try {
+                dao.create(record, attempts)
+            } catch (_: android.database.sqlite.SQLiteException) {
+                review.value = current.copy(error = "Could not save history. Check device storage.")
+                return@launch
             }
+            attempts.forEach { schedule(it.id) }
+            review.value = current.copy(recordId = record.id, error = null)
         }
     }
 
+    private fun schedule(id: String) = ImportWorker.schedule(getApplication(), id)
+
+    fun retry(attempt: Attempt) {
+        viewModelScope.launch {
+            if (dao.owner(attempt.shareId) == saved?.id) dao.retry(attempt)?.let(::schedule)
+        }
+    }
+
+    fun refresh(attempt: Attempt) {
+        if (attempt.paused) schedule(attempt.id)
+    }
+
+    fun deleteHistory(id: String?) {
+        viewModelScope.launch { dao.remove(id) }
+    }
+
     fun dismissShare() {
-        if (review.value?.sending != true) {
+        if (review.value?.saving != true) {
             review.value = pending.removeFirstOrNull()?.let { ShareReview(it) }
         }
     }
 
     init {
+        // Recover the small window between the Room commit and WorkManager enqueue.
+        viewModelScope.launch { dao.unfinished().forEach(::schedule) }
         viewModelScope.launch {
             try {
                 saved = withContext(Dispatchers.IO) { store.read() }
@@ -131,7 +162,8 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
             state.value = draft.copy(error = "Check the API key for spaces or invalid characters.")
             return
         }
-        val connection = Connection(requireNotNull(draft.server), key, draft.http)
+        val connection = saved?.takeIf { it.server == draft.server && it.key == key }
+            ?: Connection(requireNotNull(draft.server), key, draft.http)
         state.value = draft.copy(busy = true, verified = null, error = null)
         viewModelScope.launch {
             val error = api.test(connection)

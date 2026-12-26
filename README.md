@@ -34,9 +34,27 @@ Use the committed Gradle wrapper from the repository root. Dependency and plugin
 
 GitHub Actions runs on pull requests and pushes to `master`. Download `norish-companion-debug` from a successful workflow run or find the local APK at `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Fast UI iteration
+
+Select the **debug** variant in Android Studio and open [UiPreviews.kt](app/src/debug/java/au/aidan/norishcompanion/UiPreviews.kt) in **Split** view. Pin the light or dark preview you want to work on while editing the screen source. The previews use the app’s composables with fixed sample data and simulated actions.
+
+For on-device changes, enable **Settings → Editor → Live Edit**. Duplicate the Android App run configuration, choose **Launch → Specified Activity** (`au.aidan.norishcompanion.UiPreviewActivity`), and set **Launch Flags** to `--es screen multiple`. Run once on your phone. Supported composable body edits made in Android Studio can update the running screen. Structural changes or edits outside the IDE may require a rerun.
+
+To jump directly to a screen after installing the debug build:
+
+```sh
+adb shell am start -n au.aidan.norishcompanion/.UiPreviewActivity --es screen multiple
+```
+
+Replace `multiple` with `history`, `details`, `empty`, `connect`, `settings`, `single`, `results` or `invalid`. Relaunch to reset the sample data.
+
 ## Testing text shares
 
-Choose **Share → Norish Companion** in a browser or chat app. Confirm one link or select the recipes you want to send. Each selected link makes a separate request. **Queued** means Norish accepted the request; check Norish for completion. Results are currently shown only during the share session.
+Choose **Share → Norish Companion** in a browser or chat app. Confirm one link or select the recipes you want to send. Each selected link makes a separate request. **Queued** means Norish accepted the request. You can tap **Done** and follow progress in **Import history** while the app checks in the background.
+
+Tap a share to see the original message, all detected links and individual attempts. This information is stored locally, including any private text in the message. Delete an entry or clear history to remove the local records. This stops pending work and leaves recipes already sent to Norish intact.
+
+Use **Retry** on failed attempts or **Refresh status** when automatic checks pause. If a submission’s outcome is unknown, check Norish before sharing again. Pending work is tied to the saved connection and will not be sent to a replacement server or key.
 
 Install the debug build and simulate a two-link share with:
 

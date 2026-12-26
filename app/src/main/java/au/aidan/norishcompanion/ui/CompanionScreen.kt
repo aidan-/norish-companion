@@ -45,74 +45,92 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import au.aidan.norishcompanion.R
+
+class ConnectionActions(val edit: (Form) -> Unit, val home: () -> Unit, val save: (Boolean) -> Unit)
 
 @Composable
 fun CompanionScreen(form: Form, model: ConnectionViewModel, onTest: () -> Unit) {
-    val settings = form.screen == Screen.Settings
-    BackHandler(settings) { if (!form.busy) model.home() }
+    if (form.screen == Screen.History) {
+        val entries by model.history.collectAsStateWithLifecycle()
+        ScreenFrame {
+            HistoryScreen(
+                entries,
+                model.connectionId,
+                HistoryActions(model::settings, model::deleteHistory, model::refresh, model::retry)
+            )
+        }
+        return
+    }
+    ConnectionScreen(
+        form,
+        ConnectionActions({ model.edit(it.address, it.key, it.http) }, model::home, model::save),
+        onTest
+    )
+}
+
+@Composable
+fun ScreenFrame(content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Box(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
             contentAlignment = Alignment.Center
+        ) { content() }
+    }
+}
+
+@Composable
+fun ConnectionScreen(form: Form, actions: ConnectionActions, onTest: () -> Unit) {
+    val settings = form.screen == Screen.Settings
+    BackHandler(settings) { if (!form.busy) actions.home() }
+    ScreenFrame {
+        if (form.screen == Screen.Loading) {
+            CircularProgressIndicator()
+            return@ScreenFrame
+        }
+        Column(
+            Modifier.widthIn(
+                max = 500.dp
+            ).fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (form.screen == Screen.Loading) {
-                CircularProgressIndicator()
-                return@Box
-            }
-            Column(
-                Modifier.widthIn(
-                    max = 500.dp
-                ).fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Image(
-                    painterResource(R.drawable.ic_launcher_foreground),
-                    null,
-                    Modifier.size(88.dp).background(Color(0xFF326548), CircleShape)
-                )
+            Image(
+                painterResource(R.drawable.ic_launcher_foreground),
+                null,
+                Modifier.size(88.dp).background(Color(0xFF326548), CircleShape)
+            )
+            Text(
+                when (form.screen) {
+                    Screen.Settings -> "Connection settings"
+                    else -> "Norish Companion"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            if (!settings) {
                 Text(
-                    when (form.screen) {
-                        Screen.History -> "Import history"
-                        Screen.Settings -> "Connection settings"
-                        else -> "Norish Companion"
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
+                    "Connect to your Norish server to get started.",
                     textAlign = TextAlign.Center
                 )
-                if (form.screen == Screen.History) {
-                    Text("Share a recipe", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Choose Share in your browser or chat app, then select Norish Companion.",
-                        textAlign = TextAlign.Center
-                    )
-                    OutlinedButton(onClick = model::settings) { Text("Connection settings") }
-                } else {
-                    if (!settings) {
-                        Text(
-                            "Connect to your Norish server to get started.",
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    ConnectionFields(form, model, onTest)
-                    if (settings) SettingsActions(form.busy, model)
-                }
             }
+            ConnectionFields(form, actions, onTest)
+            if (settings) SettingsActions(form.busy, actions)
         }
     }
 }
 
 @Composable
-private fun ConnectionFields(form: Form, model: ConnectionViewModel, onTest: () -> Unit) {
+private fun ConnectionFields(form: Form, actions: ConnectionActions, onTest: () -> Unit) {
     var show by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Surface(shape = RoundedCornerShape(24.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             OutlinedTextField(
-                form.address, { model.edit(address = it) }, Modifier.fillMaxWidth(),
+                form.address, { actions.edit(form.copy(address = it)) }, Modifier.fillMaxWidth(),
                 enabled = !form.busy, singleLine = true, shape = shape,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 label = { Text("Server URL") }, placeholder = { Text("https://norish.example.com") }
@@ -125,7 +143,9 @@ private fun ConnectionFields(form: Form, model: ConnectionViewModel, onTest: () 
             }
             if (form.server?.isHttps == false) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(form.http, { model.edit(http = it) }, enabled = !form.busy)
+                    Checkbox(form.http, {
+                        actions.edit(form.copy(http = it))
+                    }, enabled = !form.busy)
                     Text(
                         "Allow HTTP for this server. My key and recipe links will travel unencrypted.",
                         style = MaterialTheme.typography.bodySmall
@@ -133,7 +153,7 @@ private fun ConnectionFields(form: Form, model: ConnectionViewModel, onTest: () 
                 }
             }
             OutlinedTextField(
-                form.key, { model.edit(key = it) }, Modifier.fillMaxWidth(),
+                form.key, { actions.edit(form.copy(key = it)) }, Modifier.fillMaxWidth(),
                 enabled = !form.busy, singleLine = true, shape = shape,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = if (show) {
@@ -164,7 +184,7 @@ private fun ConnectionFields(form: Form, model: ConnectionViewModel, onTest: () 
                 )
             }
             Button(onClick = {
-                model.save()
+                actions.save(false)
             }, enabled = form.verified != null && !form.busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (form.screen == Screen.Settings) "Save changes" else "Save and continue")
             }
@@ -173,10 +193,10 @@ private fun ConnectionFields(form: Form, model: ConnectionViewModel, onTest: () 
 }
 
 @Composable
-private fun SettingsActions(busy: Boolean, model: ConnectionViewModel) {
+private fun SettingsActions(busy: Boolean, actions: ConnectionActions) {
     var confirm by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = model::home, enabled = !busy) { Text("Cancel") }
+        TextButton(onClick = actions.home, enabled = !busy) { Text("Cancel") }
         TextButton(onClick = {
             confirm = true
         }, enabled = !busy) { Text("Disconnect", color = MaterialTheme.colorScheme.error) }
@@ -189,7 +209,7 @@ private fun SettingsActions(busy: Boolean, model: ConnectionViewModel) {
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    model.save(disconnect = true)
+                    actions.save(true)
                 }) { Text("Disconnect") }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
