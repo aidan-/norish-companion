@@ -1,6 +1,11 @@
 package au.aidan.norishcompanion.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,9 +43,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import au.aidan.norishcompanion.data.Attempt
 import au.aidan.norishcompanion.data.Entry
@@ -228,7 +242,7 @@ private fun LinkCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusBadge(latest?.stage)
                 latest?.name?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-                SelectionContainer { Text(url, style = MaterialTheme.typography.bodyMedium) }
+                RecipeLink(url)
                 latest?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (attempts.size > 1) {
                     TextButton(onClick = { expanded = !expanded }) {
@@ -263,6 +277,70 @@ private fun LinkCard(
         }
     }
 }
+
+@Composable
+private fun RecipeLink(url: String) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            url,
+            modifier = Modifier.weight(1f).clickable(onClickLabel = "Open link in browser") {
+                try {
+                    uriHandler.openUri(url)
+                } catch (_: IllegalArgumentException) {
+                    Toast.makeText(
+                        context,
+                        "No app available to open this link",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline
+        )
+        IconButton(onClick = {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard.setPrimaryClip(ClipData.newPlainText("Recipe URL", url))
+            if (Build.VERSION.SDK_INT < 33) {
+                Toast.makeText(context, "URL copied", Toast.LENGTH_SHORT).show()
+            }
+        }) {
+            Icon(
+                imageVector = copyIcon,
+                contentDescription = "Copy URL",
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+private val copyIcon = ImageVector.Builder("Copy", 20.dp, 20.dp, 24f, 24f).apply {
+    path(
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    ) {
+        moveTo(9f, 8f)
+        horizontalLineTo(19f)
+        quadTo(21f, 8f, 21f, 10f)
+        verticalLineTo(20f)
+        quadTo(21f, 22f, 19f, 22f)
+        horizontalLineTo(9f)
+        quadTo(7f, 22f, 7f, 20f)
+        verticalLineTo(10f)
+        quadTo(7f, 8f, 9f, 8f)
+        close()
+        moveTo(16f, 4f)
+        quadTo(16f, 2f, 14f, 2f)
+        horizontalLineTo(5f)
+        quadTo(3f, 2f, 3f, 4f)
+        verticalLineTo(15f)
+        quadTo(3f, 16f, 4f, 16f)
+    }
+}.build()
 
 @Composable
 private fun StatusBadge(stage: Stage?) {
