@@ -1,0 +1,97 @@
+package au.aidan.norishcompanion.data
+
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+fun serverUrl(input: String): HttpUrl? {
+    val text = input.trim()
+    if (!Regex("^https?://[^/]", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
+    if (text.any { it.isWhitespace() || it == '\\' || it.isISOControl() }) return null
+    val url = text.toHttpUrlOrNull() ?: return null
+    if (url.username.isNotEmpty() ||
+        url.password.isNotEmpty() ||
+        url.query != null ||
+        url.fragment != null
+    ) {
+        return null
+    }
+    val path = url.encodedPath.trimEnd('/').removeSuffix("/api/v1").trimEnd('/')
+    return url.newBuilder().encodedPath("$path/").build()
+}
+
+class Connection(val server: HttpUrl, val key: String, val allowHttp: Boolean) {
+    init {
+        require(server.isHttps || allowHttp)
+        require(key.isNotEmpty() && key.all { it in '!'..'~' })
+    }
+}
+
+class NorishApi {
+    private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    // Return only safe user-facing errors. Never display response bodies or request headers.
+    suspend fun test(connection: Connection): String? = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(connection.server.newBuilder().addPathSegments("api/v1/recipes/search").build())
+            .header("x-api-key", connection.key)
+            .post("""{"limit":1}""".toRequestBody("application/json".toMediaType()))
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    200 -> if (validSearch(
+                            response.body?.string().orEmpty()
+                        )
+                    ) {
+                        null
+                    } else {
+                        "Unexpected response. Check the Norish URL and version."
+                    }
+                    in 300..399 -> "Server redirected the request. Enter the final Norish URL."
+                    401 -> "Invalid API key. Check the key and try again."
+                    403 -> "Access denied. Check the key’s permissions."
+                    404 -> "Norish API not found. Check the server URL."
+                    429 -> "Too many requests. Try again later."
+                    else -> "Server returned HTTP ${response.code}. Try again later."
+                }
+            }
+        } catch (_: SSLException) {
+            "Could not verify the secure connection. Check the server certificate."
+        } catch (_: InterruptedIOException) {
+            "Connection timed out. Check your network and try again."
+        } catch (_: IOException) {
+            "Could not reach Norish. Check the address and network access."
+        } catch (_: SecurityException) {
+            "Network access denied. Check app permissions."
+        }
+    }
+
+    private fun validSearch(body: String): Boolean = try {
+        val result = Json.parseToJsonElement(body) as? JsonObject
+        val total = result?.get("total") as? JsonPrimitive
+        result?.get("recipes") is JsonArray &&
+            total != null &&
+            !total.isString &&
+            total.intOrNull != null
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+}

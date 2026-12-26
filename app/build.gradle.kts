@@ -42,6 +42,13 @@ tasks.named("check") {
 }
 
 dependencies {
+    implementation(libs.okhttp)
+    implementation(libs.json)
+    implementation(libs.datastore)
+    implementation(libs.coroutines.android)
+    implementation(libs.androidx.lifecycle.compose)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.coroutines.test)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -55,6 +62,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.mockwebserver)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

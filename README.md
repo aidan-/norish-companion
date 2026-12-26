@@ -1,6 +1,12 @@
 # Norish Companion
 
-An Android companion for sharing recipe links to a self-hosted [Norish](https://github.com/norish-recipes/norish) server. The project is at the Android Studio starter stage. See the [MVP plan](plans/android-companion.md) for the intended workflow.
+An Android companion for sharing recipe links to a self-hosted [Norish](https://github.com/norish-recipes/norish) server. Connection setup and settings are available. Sharing and imports are next in the [MVP plan](plans/android-companion.md).
+
+## Connect to Norish
+
+Enter your server URL and a key from Norish’s API key settings. Choose **Test connection**, then **Save and continue**. The test runs an authenticated recipe search and works with an empty library. The key is encrypted locally using Android Keystore. Use **Connection settings** to change or remove it.
+
+Prefer HTTPS. HTTP requires explicit consent because it exposes the key and recipe links in transit.
 
 ## Development setup
 
