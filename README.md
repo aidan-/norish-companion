@@ -1,6 +1,6 @@
 # Norish Companion
 
-An Android companion for sharing recipe links to a self-hosted [Norish](https://github.com/norish-recipes/norish) server. Connection setup and settings are available. Sharing and imports are next in the [MVP plan](plans/android-companion.md).
+An Android companion for sharing recipe links to a self-hosted [Norish](https://github.com/norish-recipes/norish) server. See the [MVP plan](plans/android-companion.md).
 
 ## Connect to Norish
 
@@ -36,7 +36,9 @@ GitHub Actions runs on pull requests and pushes to `master`. Download `norish-co
 
 ## Testing text shares
 
-Once the share target is implemented, install the debug build and simulate a two-link share with:
+Choose **Share → Norish Companion** in a browser or chat app. Confirm one link or select the recipes you want to send. Each selected link makes a separate request. **Queued** means Norish accepted the request; check Norish for completion. Results are currently shown only during the share session.
+
+Install the debug build and simulate a two-link share with:
 
 ```sh
 adb shell 'am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Recipes: https://example.org/soup and https://example.org/bread" -p au.aidan.norishcompanion'

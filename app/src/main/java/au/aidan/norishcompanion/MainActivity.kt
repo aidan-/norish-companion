@@ -1,6 +1,7 @@
 package au.aidan.norishcompanion
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,13 +14,32 @@ import androidx.activity.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import au.aidan.norishcompanion.ui.CompanionScreen
 import au.aidan.norishcompanion.ui.ConnectionViewModel
+import au.aidan.norishcompanion.ui.Screen
+import au.aidan.norishcompanion.ui.ShareScreen
 import au.aidan.norishcompanion.ui.theme.NorishTheme
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<ConnectionViewModel>()
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(source: Intent) {
+        if (source.action != Intent.ACTION_SEND || source.type != "text/plain") return
+        val clip = source.clipData
+        val text = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?.takeIf { it.isNotBlank() } ?: clip?.let {
+            (0 until it.itemCount).mapNotNull { index -> it.getItemAt(index).text }
+                .joinToString("\n")
+        }.orEmpty()
+        model.receive(text)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) receive(intent)
         enableEdgeToEdge()
         setContent {
             val permission =
@@ -28,6 +48,18 @@ class MainActivity : ComponentActivity() {
                 }
             NorishTheme {
                 val form = model.form.collectAsStateWithLifecycle().value
+                val share = model.share.collectAsStateWithLifecycle().value
+                if (share != null && form.screen == Screen.History) {
+                    ShareScreen(share, model::select, model::submit) {
+                        model.dismissShare()
+                        if (model.share.value == null &&
+                            intent.action == Intent.ACTION_SEND
+                        ) {
+                            finish()
+                        }
+                    }
+                    return@NorishTheme
+                }
                 CompanionScreen(form, model) {
                     val host = form.server?.host.orEmpty()
                     val local =

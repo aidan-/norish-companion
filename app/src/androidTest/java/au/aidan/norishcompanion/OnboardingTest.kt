@@ -1,5 +1,6 @@
 package au.aidan.norishcompanion
 
+import android.content.Intent
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -35,6 +36,16 @@ class OnboardingTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"recipes":[],"total":0,"nextCursor":null}"""))
             awaitText("Server URL")
+            val recipe = "https://example.org/soup?vegan=true"
+            compose.runOnIdle {
+                compose.activity.startActivity(
+                    Intent(Intent.ACTION_SEND).apply {
+                        setPackage(compose.activity.packageName)
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Dinner: $recipe or https://example.org/other")
+                    }
+                )
+            }
             compose.onNodeWithText("Server URL").performTextInput("http://127.0.0.1:${server.port}")
             compose.onNodeWithText("API key").performTextInput("test-key")
             compose.onNodeWithText("Test connection").assertIsNotEnabled()
@@ -42,7 +53,23 @@ class OnboardingTest {
             click("Test connection")
             awaitText("Connected successfully")
             click("Save and continue")
-            awaitText("No imports yet")
+            awaitText("Which links are recipes?")
+            compose.onNodeWithText("Import selected (0)").assertIsNotEnabled()
+            compose.onNodeWithText(recipe).performClick()
+            compose.activityRule.scenario.recreate()
+            awaitText("Import selected (1)")
+            assertEquals(1, server.requestCount)
+            server.enqueue(MockResponse().setBody("""{"status":"queued","recipeId":"test-id"}"""))
+            compose.onNodeWithText("Import selected (1)").performClick()
+            awaitText("Queued")
+            assertEquals(2, server.requestCount)
+            server.takeRequest()
+            val request = server.takeRequest()
+            assertEquals("/api/v1/recipes/import/url", request.path)
+            assertEquals("test-key", request.getHeader("x-api-key"))
+            assertEquals("""{"url":"$recipe"}""", request.body.readUtf8())
+            compose.onNodeWithText("Done").performClick()
+            awaitText("Share a recipe")
             assertEquals("test-key", runBlocking { store.read()?.key })
             click("Connection settings")
             click("Disconnect")

@@ -10,7 +10,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,11 +43,57 @@ class Connection(val server: HttpUrl, val key: String, val allowHttp: Boolean) {
     }
 }
 
+data class ImportResponse(val message: String, val recipeId: String? = null)
+
 class NorishApi {
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
+        .retryOnConnectionFailure(false)
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    suspend fun importUrl(connection: Connection, url: String): ImportResponse =
+        withContext(Dispatchers.IO) {
+            val payload = buildJsonObject { put("url", url) }
+            val endpoint = connection.server.newBuilder().addPathSegments(
+                "api/v1/recipes/import/url"
+            )
+            val request = Request.Builder()
+                .url(endpoint.build())
+                .header("x-api-key", connection.key)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val unknown = ImportResponse("Outcome unknown. Check Norish before trying again.")
+            try {
+                client.newCall(request).execute().use { response ->
+                    when (response.code) {
+                        200 -> {
+                            val json = Json.parseToJsonElement(response.body?.string().orEmpty())
+                                as? JsonObject ?: return@use unknown
+                            val id = (json["recipeId"] as? JsonPrimitive)?.takeIf { it.isString }
+                                ?.content?.takeIf { it.isNotBlank() } ?: return@use unknown
+                            when ((json["status"] as? JsonPrimitive)?.content) {
+                                "queued" -> ImportResponse("Queued", id)
+                                "exists" -> ImportResponse("Already exists", id)
+                                else -> unknown
+                            }
+                        }
+                        401, 403 -> ImportResponse(
+                            "Access denied. Check your API key and permissions."
+                        )
+                        429 -> ImportResponse("Too many requests. Try again later.")
+                        in 300..499 -> ImportResponse("Request rejected (HTTP ${response.code}).")
+                        else -> unknown
+                    }
+                }
+            } catch (_: IOException) {
+                unknown
+            } catch (_: IllegalArgumentException) {
+                unknown
+            } catch (_: SecurityException) {
+                ImportResponse("Check network permissions.")
+            }
+        }
 
     // Return only safe user-facing errors. Never display response bodies or request headers.
     suspend fun test(connection: Connection): String? = withContext(Dispatchers.IO) {

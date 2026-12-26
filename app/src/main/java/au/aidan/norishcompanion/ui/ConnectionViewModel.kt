@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import au.aidan.norishcompanion.data.Connection
 import au.aidan.norishcompanion.data.CredentialStore
+import au.aidan.norishcompanion.data.ImportResponse
 import au.aidan.norishcompanion.data.NorishApi
+import au.aidan.norishcompanion.data.extractLinks
 import au.aidan.norishcompanion.data.serverUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +17,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Screen { Loading, Connect, History, Settings }
+
+data class ShareReview(
+    val text: String,
+    val links: List<String> = extractLinks(text),
+    val selected: Set<String> = setOfNotNull(links.singleOrNull()),
+    val submitted: Boolean = false,
+    val results: Map<String, ImportResponse> = emptyMap()
+) {
+    val sending get() = submitted && results.size < selected.size
+}
 
 data class Form(
     val screen: Screen = Screen.Connect,
@@ -37,6 +49,42 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
     private val state = MutableStateFlow(Form(Screen.Loading))
     val form = state.asStateFlow()
     private var saved: Connection? = null
+    private val pending = ArrayDeque<String>()
+    private val review = MutableStateFlow<ShareReview?>(null)
+    val share = review.asStateFlow()
+
+    fun receive(text: String) {
+        if (review.value == null) review.value = ShareReview(text) else pending.addLast(text)
+    }
+
+    fun select(links: Set<String>) {
+        val current = review.value ?: return
+        if (!current.submitted) {
+            review.value =
+                current.copy(selected = current.links.intersect(links))
+        }
+    }
+
+    fun submit() {
+        val current = review.value ?: return
+        val connection = saved ?: return
+        if (current.submitted || current.selected.isEmpty()) return
+        val batch = current.copy(submitted = true)
+        review.value = batch
+        viewModelScope.launch {
+            val results = mutableMapOf<String, ImportResponse>()
+            for (url in batch.links.filter { it in batch.selected }) {
+                results[url] = api.importUrl(connection, url)
+                review.value = batch.copy(results = results.toMap())
+            }
+        }
+    }
+
+    fun dismissShare() {
+        if (review.value?.sending != true) {
+            review.value = pending.removeFirstOrNull()?.let { ShareReview(it) }
+        }
+    }
 
     init {
         viewModelScope.launch {

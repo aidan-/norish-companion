@@ -84,9 +84,9 @@ fun CompanionScreen(form: Form, model: ConnectionViewModel, onTest: () -> Unit) 
                     textAlign = TextAlign.Center
                 )
                 if (form.screen == Screen.History) {
-                    Text("No imports yet", style = MaterialTheme.typography.titleMedium)
+                    Text("Share a recipe", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Recipes you send to Norish will appear here.",
+                        "Choose Share in your browser or chat app, then select Norish Companion.",
                         textAlign = TextAlign.Center
                     )
                     OutlinedButton(onClick = model::settings) { Text("Connection settings") }
