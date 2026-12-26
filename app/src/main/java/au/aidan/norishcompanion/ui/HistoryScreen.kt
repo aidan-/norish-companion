@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import au.aidan.norishcompanion.data.Attempt
 import au.aidan.norishcompanion.data.Entry
@@ -146,26 +147,7 @@ fun HistoryScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(history, key = { it.share.id }) { item ->
-                    Surface(onClick = {
-                        selected = item.share.id
-                    }, shape = RoundedCornerShape(20.dp)) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                timestamp(item.share.created),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            item.attempts.groupBy { it.url }.forEach { (url, attempts) ->
-                                val last = attempts.maxBy { it.created }
-                                val host = url.toHttpUrlOrNull()?.host ?: url
-                                Text(last.name ?: host, fontWeight = FontWeight.SemiBold)
-                                Text(if (last.name == null) url else host, maxLines = 1)
-                                AttemptStatus(last)
-                            }
-                        }
-                    }
+                    HistoryCard(item) { selected = item.share.id }
                 }
             }
         }
@@ -191,10 +173,62 @@ fun HistoryScreen(
     }
 }
 
+private fun Entry.detectedLinks() = share.detected.lines().filter { it.isNotBlank() }.distinct()
+
+@Composable
+private fun ShareSummary(entry: Entry, selected: Int, total: Int) {
+    Text(
+        "${timestamp(entry.share.created)} · $selected of $total selected",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun HistoryCard(entry: Entry, onClick: () -> Unit) {
+    val links = entry.detectedLinks()
+    val attempts = entry.attempts.groupBy { it.url }
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            links.forEachIndexed { index, url ->
+                if (index >
+                    0
+                ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    )
+                }
+                val latest = attempts[url]?.maxByOrNull { it.created }
+                val host = url.toHttpUrlOrNull()?.host ?: url
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusBadge(latest?.stage)
+                    Text(
+                        latest?.name ?: host,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (latest?.name == null) url else host,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            ShareSummary(entry, attempts.size, links.size)
+        }
+    }
+}
+
 @Composable
 private fun Details(entry: Entry, connectionId: String?, actions: HistoryActions) {
     val attempts = entry.attempts.sortedByDescending { it.created }.groupBy { it.url }
-    val links = entry.share.detected.lines().filter { it.isNotBlank() }.distinct()
+    val links = entry.detectedLinks()
     val current = entry.share.connectionId == connectionId
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -207,13 +241,7 @@ private fun Details(entry: Entry, connectionId: String?, actions: HistoryActions
                     SelectionContainer {
                         Text(entry.share.text, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Text(
-                        "${timestamp(
-                            entry.share.created
-                        )} · ${attempts.size} of ${links.size} selected",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    ShareSummary(entry, attempts.size, links.size)
                 }
             }
         }
