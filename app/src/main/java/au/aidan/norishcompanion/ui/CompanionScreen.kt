@@ -64,7 +64,8 @@ fun CompanionScreen(form: Form, model: ConnectionViewModel, onTest: () -> Unit) 
                     model::refresh,
                     model::retry,
                     model::sendSkipped
-                )
+                ),
+                refreshHistory = model::refreshHistory
             )
         }
         return

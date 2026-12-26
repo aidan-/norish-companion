@@ -10,10 +10,14 @@ import au.aidan.norishcompanion.data.History
 import au.aidan.norishcompanion.data.ImportWorker
 import au.aidan.norishcompanion.data.NorishApi
 import au.aidan.norishcompanion.data.ShareRecord
+import au.aidan.norishcompanion.data.Stage
 import au.aidan.norishcompanion.data.extractLinks
 import au.aidan.norishcompanion.data.serverUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,6 +114,32 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
 
     fun refresh(attempt: Attempt) {
         if (attempt.paused) schedule(attempt.id)
+    }
+
+    suspend fun refreshHistory(): Boolean = coroutineScope {
+        val connection = saved ?: return@coroutineScope false
+        val jobs = history.value.filter { it.share.connectionId == connection.id }
+            .flatMap { it.attempts }
+            .filter {
+                it.recipeId != null && (it.stage == Stage.Queued || it.stage == Stage.Active)
+            }
+        var success = true
+        for (batch in jobs.chunked(3)) {
+            val results = batch.map { attempt ->
+                async {
+                    val result = api.status(
+                        connection,
+                        requireNotNull(attempt.recipeId),
+                        waitSeconds = 0
+                    )
+                    val waiting = dao.applyStatus(attempt.id, result, pause = false)
+                    if (waiting) schedule(attempt.id)
+                    result != null
+                }
+            }.awaitAll()
+            if (false in results) success = false
+        }
+        success
     }
 
     fun deleteHistory(id: String?) {

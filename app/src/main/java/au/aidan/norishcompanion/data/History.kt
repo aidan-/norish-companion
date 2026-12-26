@@ -125,6 +125,33 @@ abstract class HistoryDao {
     @Update
     abstract suspend fun update(attempt: Attempt)
 
+    // Manual and background checks can finish out of order. Never reopen a finished job.
+    @Transaction
+    open suspend fun applyStatus(id: String, result: ImportResponse?, pause: Boolean): Boolean {
+        val current = find(id) ?: return false
+        if (current.stage != Stage.Queued && current.stage != Stage.Active) return false
+        val stage = when {
+            result == null -> current.stage
+            current.stage == Stage.Active && result.stage == Stage.Queued -> Stage.Active
+            else -> result.stage
+        }
+        val waiting = stage == Stage.Active || stage == Stage.Queued
+        val paused = waiting && pause
+        update(
+            current.copy(
+                stage = stage,
+                name = result?.name ?: current.name,
+                paused = paused,
+                note = when {
+                    paused -> "Automatic checks paused. Refresh to check again."
+                    result == null -> "Status unavailable. Checking again soon."
+                    else -> result.note
+                }
+            )
+        )
+        return waiting && !paused
+    }
+
     @Query("DELETE FROM ShareRecord WHERE :id IS NULL OR id = :id")
     abstract suspend fun remove(id: String?)
 }

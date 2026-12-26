@@ -83,21 +83,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         val recipeId = attempt.recipeId ?: return Result.failure()
         val result = api.status(connection, recipeId)
-        val stage = result?.stage ?: attempt.stage
-        val waiting = stage == Stage.Active || stage == Stage.Queued
-        val paused = waiting && runAttemptCount >= 6
-        dao.update(
-            attempt.copy(
-                stage = stage,
-                name = result?.name,
-                paused = paused,
-                note = when {
-                    paused -> "Automatic checks paused. Refresh to check again."
-                    result == null -> "Status unavailable. Checking again soon."
-                    else -> result.note
-                }
-            )
-        )
-        return if (waiting && !paused) Result.retry() else Result.success()
+        val keepChecking = dao.applyStatus(id, result, pause = runAttemptCount >= 6)
+        return if (keepChecking) Result.retry() else Result.success()
     }
 }

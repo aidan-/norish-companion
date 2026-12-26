@@ -120,10 +120,10 @@ class NorishApi {
             }
         }
 
-    suspend fun status(connection: Connection, id: String): ImportResponse? =
+    suspend fun status(connection: Connection, id: String, waitSeconds: Int = 5): ImportResponse? =
         withContext(Dispatchers.IO) {
             val url = connection.server.newBuilder().addPathSegments("api/v1/recipes/import/status")
-                .addPathSegment(id).addQueryParameter("wait", "5").build()
+                .addPathSegment(id).addQueryParameter("wait", waitSeconds.toString()).build()
             val request = Request.Builder().url(url).header("x-api-key", connection.key).build()
             try {
                 client.newCall(request).execute().use { response ->

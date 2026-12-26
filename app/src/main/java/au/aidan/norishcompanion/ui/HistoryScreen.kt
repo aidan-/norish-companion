@@ -5,12 +5,17 @@ import android.content.ClipboardManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,12 +38,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +75,7 @@ import au.aidan.norishcompanion.data.Entry
 import au.aidan.norishcompanion.data.Stage
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private fun timestamp(time: Long) = DateFormat.getDateTimeInstance(
@@ -94,7 +108,8 @@ fun HistoryScreen(
     history: List<Entry>,
     connectionId: String?,
     actions: HistoryActions,
-    initialSelection: String? = null
+    initialSelection: String? = null,
+    refreshHistory: suspend () -> Boolean = { true }
 ) {
     var selected by rememberSaveable { mutableStateOf(initialSelection) }
     var confirm by rememberSaveable { mutableStateOf(false) }
@@ -145,10 +160,56 @@ fun HistoryScreen(
                 )
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(history, key = { it.share.id }) { item ->
-                    HistoryCard(item) { selected = item.share.id }
+            val scope = rememberCoroutineScope()
+            val snackbar = remember { SnackbarHostState() }
+            var refreshing by remember { mutableStateOf(false) }
+            val pull = rememberPullToRefreshState()
+            // Follow the indicator during the drag, then settle independently of the spinner.
+            val released = refreshing || pull.isAnimating || pull.distanceFraction == 0f
+            val offsetFraction by animateFloatAsState(
+                targetValue = if (released) 0f else pull.distanceFraction,
+                animationSpec = if (released) {
+                    spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    snap()
+                },
+                label = "History pull offset"
+            )
+            PullToRefreshBox(
+                state = pull,
+                isRefreshing = refreshing,
+                onRefresh = {
+                    if (!refreshing) {
+                        refreshing = true
+                        scope.launch {
+                            val success = try {
+                                refreshHistory()
+                            } finally {
+                                refreshing = false
+                            }
+                            if (!success) {
+                                snackbar.showSnackbar(
+                                    "Couldn’t refresh all imports. Try again later."
+                                )
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyColumn(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val threshold = PullToRefreshDefaults.PositionalThreshold.toPx()
+                        val gap = 12.dp.toPx() * offsetFraction.coerceIn(0f, 1f)
+                        translationY = threshold * offsetFraction + gap
+                    },
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(history, key = { it.share.id }) { item ->
+                        HistoryCard(item) { selected = item.share.id }
+                    }
                 }
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

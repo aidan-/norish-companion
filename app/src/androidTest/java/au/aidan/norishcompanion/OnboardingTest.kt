@@ -2,6 +2,7 @@ package au.aidan.norishcompanion
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -9,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.platform.app.InstrumentationRegistry
 import au.aidan.norishcompanion.data.CredentialStore
 import kotlinx.coroutines.runBlocking
@@ -61,11 +64,11 @@ class OnboardingTest {
             awaitText("Import selected (1)")
             assertEquals(1, server.requestCount)
             server.enqueue(MockResponse().setBody("""{"status":"queued","recipeId":"test-id"}"""))
-            server.enqueue(MockResponse().setBody("""{"status":"failed","recipeId":"test-id"}"""))
+            server.enqueue(MockResponse().setBody("""{"status":"active","recipeId":"test-id"}"""))
             compose.onNodeWithText("Import selected (1)").performClick()
             awaitText("Done")
             compose.onNodeWithText("Done").performClick()
-            awaitText("Failed")
+            awaitText("Importing")
             assertEquals(3, server.requestCount)
             server.takeRequest()
             val request = server.takeRequest()
@@ -73,6 +76,12 @@ class OnboardingTest {
             assertEquals("test-key", request.getHeader("x-api-key"))
             assertEquals("""{"url":"$recipe"}""", request.body.readUtf8())
             assertEquals("/api/v1/recipes/import/status/test-id?wait=5", server.takeRequest().path)
+            server.enqueue(MockResponse().setBody("""{"status":"failed","recipeId":"test-id"}"""))
+            compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
+            awaitText("Failed")
+            val refresh = server.takeRequest()
+            assertEquals("GET", refresh.method)
+            assertEquals("/api/v1/recipes/import/status/test-id?wait=0", refresh.path)
             compose.activityRule.scenario.recreate()
             awaitText("Failed")
             compose.onNodeWithText("Failed").performClick()
@@ -96,7 +105,7 @@ class OnboardingTest {
             awaitText("Soup")
             click("Show 2 attempts")
             awaitText("Failed")
-            assertEquals(6, server.requestCount)
+            assertEquals(7, server.requestCount)
             compose.onNodeWithText("Delete entry").performClick()
             compose.onNodeWithText("Delete").performClick()
             awaitText("Share a recipe")
