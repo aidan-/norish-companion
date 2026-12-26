@@ -72,7 +72,13 @@ fun CompanionScreen(form: Form, model: ConnectionViewModel, onTest: () -> Unit) 
     }
     ConnectionScreen(
         form,
-        ConnectionActions({ model.edit(it.address, it.key, it.http) }, model::home, model::save),
+        ConnectionActions({
+            if (form.resumeWithKey != it.resumeWithKey) {
+                model.resumeWithKey(it.resumeWithKey)
+            } else {
+                model.edit(it.address, it.key, it.http)
+            }
+        }, model::home, model::save),
         onTest
     )
 }
@@ -176,6 +182,18 @@ private fun ConnectionFields(form: Form, actions: ConnectionActions, onTest: () 
             form.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (form.verified != null && form.error == null) {
                 Text("Connected successfully", color = MaterialTheme.colorScheme.primary)
+            }
+            if (form.canResume) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(form.resumeWithKey, {
+                        actions.edit(form.copy(resumeWithKey = it))
+                    }, enabled = !form.busy)
+                    Text(
+                        "Resume imports with this key only for the same account. " +
+                            "Otherwise, saving stops previous imports.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             OutlinedButton(
                 onClick = onTest,

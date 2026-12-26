@@ -85,7 +85,7 @@ private fun timestamp(time: Long) = DateFormat.getDateTimeInstance(
 
 @Composable
 fun AttemptStatus(attempt: Attempt) {
-    val issue = attempt.stage in setOf(Stage.Failed, Stage.Unknown, Stage.Stopped)
+    val issue = attempt.stage in setOf(Stage.Failed, Stage.Unknown, Stage.Stopped, Stage.Auth)
     val colors = MaterialTheme.colorScheme
     Text(
         attempt.stage.label,
@@ -93,6 +93,22 @@ fun AttemptStatus(attempt: Attempt) {
         fontWeight = FontWeight.SemiBold
     )
     attempt.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    RetryTime(attempt)
+}
+
+@Composable
+private fun RetryTime(attempt: Attempt?) {
+    if (attempt != null &&
+        attempt.retryAt > 0 &&
+        attempt.stage in
+        setOf(Stage.Retrying, Stage.Queued, Stage.Active)
+    ) {
+        Text(
+            "Next retry: ${timestamp(attempt.retryAt)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 class HistoryActions(
@@ -114,6 +130,9 @@ fun HistoryScreen(
     var selected by rememberSaveable { mutableStateOf(initialSelection) }
     var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val entry = history.find { it.share.id == selected }
+    val needsAuth = history.any { item ->
+        item.share.connectionId == connectionId && item.attempts.any { it.stage == Stage.Auth }
+    }
     BackHandler(entry != null) { selected = null }
     Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight().padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -132,6 +151,18 @@ fun HistoryScreen(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
+            }
+        }
+        if (needsAuth) {
+            Surface(
+                onClick = actions.settings,
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    "Imports paused. Tap to verify your API key and permissions.",
+                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                )
             }
         }
         if (history.isNotEmpty()) {
@@ -267,6 +298,7 @@ private fun HistoryCard(entry: Entry, onClick: () -> Unit) {
                 val host = url.toHttpUrlOrNull()?.host ?: url
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusBadge(latest?.stage)
+                    RetryTime(latest)
                     Text(
                         latest?.name ?: host,
                         style = MaterialTheme.typography.titleMedium,
@@ -334,6 +366,7 @@ private fun LinkCard(
                 latest?.name?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
                 RecipeLink(url)
                 latest?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                RetryTime(latest)
                 if (attempts.size > 1) {
                     TextButton(onClick = { expanded = !expanded }) {
                         Text(if (expanded) "Hide attempts" else "Show ${attempts.size} attempts")
@@ -437,7 +470,9 @@ private fun StatusBadge(stage: Stage?) {
     val colors = MaterialTheme.colorScheme
     val (icon, tint) = when (stage) {
         Stage.Imported, Stage.Exists -> Icons.Default.CheckCircle to colors.primary
-        Stage.Failed, Stage.Unknown, Stage.Stopped -> Icons.Default.Warning to colors.error
+        Stage.Failed, Stage.Unknown, Stage.Stopped, Stage.Auth ->
+            Icons.Default.Warning to
+                colors.error
         null -> Icons.Default.Close to colors.onSurfaceVariant
         else -> Icons.Default.Info to colors.primary
     }

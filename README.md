@@ -54,7 +54,13 @@ Choose **Share → Norish Companion** in a browser or chat app. Confirm one link
 
 Tap a share to see the original message, all detected links and individual attempts. This information is stored locally, including any private text in the message. Delete an entry or clear history to remove the local records. This stops pending work and leaves recipes already sent to Norish intact.
 
-Use **Retry** on failed attempts or **Refresh status** when automatic checks pause. If a submission’s outcome is unknown, check Norish before sharing again. Pending work is tied to the saved connection and will not be sent to a replacement server or key.
+## Offline and error recovery
+
+Imports wait for connectivity. WorkManager retries temporary submission failures up to five times, after roughly 30 seconds, 1, 2, 4 and 8 minutes. A longer `Retry-After` takes precedence. Once Norish returns a job ID, recovery checks that job instead of posting again.
+
+Norish deduplicates imports by URL. **Already imported** means the recipe exists. **Import already in progress** means Norish returned a conflict without a trackable job ID; check Norish for the result. Use **Retry** on failed submissions or **Refresh status** when automatic status checks pause.
+
+If Norish rejects credentials, open **Connection settings**, test and save the key. For a replacement key on the same server, explicitly select **Resume imports** only if it belongs to the same account. Changing servers or saving a different key without opting in stops the previous connection’s work.
 
 Install the debug build and simulate a two-link share with:
 

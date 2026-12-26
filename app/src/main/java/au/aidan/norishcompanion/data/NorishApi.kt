@@ -2,6 +2,9 @@ package au.aidan.norishcompanion.data
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +23,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import okio.BufferedSink
 
 fun serverUrl(input: String): HttpUrl? {
@@ -54,8 +58,32 @@ data class ImportResponse(
     val stage: Stage,
     val recipeId: String? = null,
     val note: String? = null,
-    val name: String? = null
+    val name: String? = null,
+    val retryAfter: Long = 0
 )
+
+internal fun retryAfterMillis(value: String?, now: Long = System.currentTimeMillis()): Long {
+    val header = value?.trim() ?: return 0
+    header.toLongOrNull()?.let { seconds ->
+        return TimeUnit.SECONDS.toMillis(seconds.coerceAtLeast(0))
+    }
+    return try {
+        val date = ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME)
+        (date.toInstant().toEpochMilli() - now).coerceAtLeast(0)
+    } catch (_: DateTimeParseException) {
+        0
+    }
+}
+
+private fun Response.recovery(): ImportResponse? = when (code) {
+    401, 403 -> ImportResponse(Stage.Auth, note = "Check your API key and permissions in settings.")
+    408, 429, in 500..599 -> ImportResponse(
+        Stage.Retrying,
+        note = if (code == 429) "Rate limited." else "Server unavailable (HTTP $code).",
+        retryAfter = retryAfterMillis(header("Retry-After"))
+    )
+    else -> null
+}
 
 private fun JsonObject.recipeName() =
     ((get("recipe") as? JsonObject)?.get("name") as? JsonPrimitive)
@@ -94,6 +122,7 @@ class NorishApi {
             val unknown = ImportResponse(Stage.Unknown, note = "Check Norish before trying again.")
             try {
                 client.newCall(request).execute().use { response ->
+                    response.recovery()?.let { return@use it }
                     when (response.code) {
                         200 -> {
                             val json = Json.parseToJsonElement(response.body?.string().orEmpty())
@@ -110,14 +139,9 @@ class NorishApi {
                                 else -> unknown
                             }
                         }
-                        401, 403 -> ImportResponse(
-                            Stage.Failed,
-                            note = "Access denied. Check your API key and permissions."
-                        )
-                        408 -> unknown
-                        429 -> ImportResponse(
-                            Stage.Failed,
-                            note = "Too many requests. Try again later."
+                        409 -> ImportResponse(
+                            Stage.InFlight,
+                            note = "An import is already running. Check Norish for the result."
                         )
                         in 300..499 -> ImportResponse(
                             Stage.Failed,
@@ -126,8 +150,10 @@ class NorishApi {
                         else -> unknown
                     }
                 }
+            } catch (_: SSLException) {
+                ImportResponse(Stage.Failed, note = "Could not verify the secure connection.")
             } catch (_: IOException) {
-                unknown
+                ImportResponse(Stage.Retrying, note = "Could not reach Norish.")
             } catch (_: IllegalArgumentException) {
                 unknown
             } catch (_: SecurityException) {
@@ -143,6 +169,7 @@ class NorishApi {
             val request = Request.Builder().url(url).header("x-api-key", connection.key).build()
             try {
                 client.newCall(request).execute().use { response ->
+                    response.recovery()?.let { return@use it }
                     if (!response.isSuccessful) return@use null
                     val data = Json.parseToJsonElement(response.body?.string().orEmpty())
                         as? JsonObject ?: return@use null

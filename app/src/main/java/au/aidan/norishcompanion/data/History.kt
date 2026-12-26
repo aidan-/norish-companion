@@ -1,6 +1,8 @@
 package au.aidan.norishcompanion.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
@@ -33,7 +35,10 @@ enum class Stage(val label: String) {
     Queued("Queued"),
     Active("Importing"),
     Imported("Imported"),
-    Exists("Already exists"),
+    Exists("Already imported"),
+    InFlight("Import already in progress"),
+    Auth("Authentication required"),
+    Retrying("Retrying"),
     Failed("Failed"),
     Unknown("Outcome unknown"),
     Stopped("Connection changed")
@@ -59,7 +64,9 @@ data class Attempt(
     val recipeId: String? = null,
     val name: String? = null,
     val note: String? = null,
-    val paused: Boolean = false
+    val paused: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val retryCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val retryAt: Long = 0
 )
 
 data class Entry(
@@ -81,15 +88,44 @@ abstract class HistoryDao {
 
     @Query(
         """UPDATE Attempt SET stage = 'Sending'
-           WHERE id = :id AND stage = 'Pending'
+           WHERE id = :id AND stage IN ('Pending', 'Retrying') AND recipeId IS NULL
            AND shareId IN (SELECT id FROM ShareRecord WHERE connectionId = :connectionId)"""
     )
     abstract suspend fun claim(id: String, connectionId: String): Int
 
     @Query(
-        "SELECT id FROM Attempt WHERE stage IN ('Pending','Sending','Queued','Active') AND paused = 0"
+        """SELECT id FROM Attempt WHERE stage IN ('Pending','Retrying','Sending','Queued','Active')
+           AND paused = 0"""
     )
     abstract suspend fun unfinished(): List<String>
+
+    @Query(
+        """SELECT EXISTS(SELECT 1 FROM Attempt JOIN ShareRecord ON shareId = ShareRecord.id
+           WHERE connectionId = :owner AND stage = 'Auth')"""
+    )
+    abstract suspend fun needsAuth(owner: String): Boolean
+
+    @Query(
+        """UPDATE Attempt SET stage = 'Auth', paused = 0,
+           note = 'Imports paused. Verify your API key in connection settings.'
+           WHERE shareId IN (SELECT id FROM ShareRecord WHERE connectionId = :owner)
+           AND (stage IN ('Pending','Retrying','Queued','Active') OR (id = :id AND stage = 'Sending'))"""
+    )
+    abstract suspend fun pauseForAuth(owner: String, id: String)
+
+    @Query(
+        """UPDATE Attempt SET stage = CASE WHEN recipeId IS NULL THEN 'Pending' ELSE 'Queued' END,
+           note = NULL WHERE stage = 'Auth'
+           AND shareId IN (SELECT id FROM ShareRecord WHERE connectionId = :owner)"""
+    )
+    abstract suspend fun resume(owner: String)
+
+    @Query(
+        """UPDATE Attempt SET stage = 'Stopped', paused = 0, note = 'Original connection unavailable.'
+           WHERE stage IN ('Pending','Retrying','Queued','Active','Auth')
+           AND shareId IN (SELECT id FROM ShareRecord WHERE connectionId = :owner)"""
+    )
+    abstract suspend fun stop(owner: String)
 
     @Insert
     protected abstract suspend fun insert(record: ShareRecord)
@@ -137,6 +173,15 @@ abstract class HistoryDao {
     open suspend fun applyStatus(id: String, result: ImportResponse?, pause: Boolean): Boolean {
         val current = find(id) ?: return false
         if (current.stage != Stage.Queued && current.stage != Stage.Active) return false
+        if (result?.stage == Stage.Auth) {
+            owner(current.shareId)?.let { pauseForAuth(it, id) }
+            return false
+        }
+        if (result?.stage == Stage.Retrying) {
+            val next = current.afterFailure(result)
+            update(next)
+            return !next.paused
+        }
         val stage = when {
             result == null -> current.stage
             current.stage == Stage.Active && result.stage == Stage.Queued -> Stage.Active
@@ -149,6 +194,8 @@ abstract class HistoryDao {
                 stage = stage,
                 name = result?.name ?: current.name,
                 paused = paused,
+                retryAt = 0,
+                retryCount = 0,
                 note = when {
                     paused -> "Automatic checks paused. Refresh to check again."
                     result == null -> "Status unavailable. Checking again soon."
@@ -163,7 +210,11 @@ abstract class HistoryDao {
     abstract suspend fun remove(id: String?)
 }
 
-@Database(entities = [ShareRecord::class, Attempt::class], version = 1)
+@Database(
+    entities = [ShareRecord::class, Attempt::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)]
+)
 abstract class History : RoomDatabase() {
     abstract fun dao(): HistoryDao
 

@@ -92,7 +92,7 @@ class OnboardingTest {
             compose.onNodeWithContentDescription(
                 "Send skipped link"
             ).performScrollTo().performClick()
-            awaitText("Already exists")
+            awaitText("Already imported")
             assertEquals(
                 """{"url":"https://example.org/other"}""",
                 server.takeRequest().body.readUtf8()

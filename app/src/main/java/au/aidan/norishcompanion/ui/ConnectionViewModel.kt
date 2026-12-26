@@ -45,7 +45,9 @@ data class Form(
     val http: Boolean = false,
     val busy: Boolean = false,
     val verified: Connection? = null,
-    val error: String? = null
+    val error: String? = null,
+    val canResume: Boolean = false,
+    val resumeWithKey: Boolean = false
 ) {
     val server = serverUrl(address)
     val canTest = server != null && (server.isHttps || http) && key.isNotBlank() && !busy
@@ -118,13 +120,17 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
 
     suspend fun refreshHistory(): Boolean = coroutineScope {
         val connection = saved ?: return@coroutineScope false
+        if (dao.needsAuth(connection.id)) return@coroutineScope false
         val jobs = history.value.filter { it.share.connectionId == connection.id }
             .flatMap { it.attempts }
             .filter {
-                it.recipeId != null && (it.stage == Stage.Queued || it.stage == Stage.Active)
+                it.recipeId != null &&
+                    it.retryAt <= System.currentTimeMillis() &&
+                    (it.stage == Stage.Queued || it.stage == Stage.Active)
             }
         var success = true
         for (batch in jobs.chunked(3)) {
+            if (dao.needsAuth(connection.id)) return@coroutineScope false
             val results = batch.map { attempt ->
                 async {
                     val result = api.status(
@@ -134,7 +140,7 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
                     )
                     val waiting = dao.applyStatus(attempt.id, result, pause = false)
                     if (waiting) schedule(attempt.id)
-                    result != null
+                    result != null && result.stage != Stage.Auth && result.stage != Stage.Retrying
                 }
             }.awaitAll()
             if (false in results) success = false
@@ -204,8 +210,24 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
         state.value = draft.copy(busy = true, verified = null, error = null)
         viewModelScope.launch {
             val error = api.test(connection)
-            state.value = draft.copy(verified = connection.takeIf { error == null }, error = error)
+            val old = saved
+            val canResume = error == null &&
+                old != null &&
+                old.server == connection.server &&
+                old.id != connection.id &&
+                dao.needsAuth(old.id)
+            state.value = draft.copy(
+                verified = connection.takeIf { error == null },
+                error = error,
+                canResume = canResume,
+                resumeWithKey = false
+            )
         }
+    }
+
+    fun resumeWithKey(enabled: Boolean) {
+        val draft = state.value
+        if (draft.canResume && !draft.busy) state.value = draft.copy(resumeWithKey = enabled)
     }
 
     fun denied() {
@@ -219,12 +241,24 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
     fun save(disconnect: Boolean = false) {
         val draft = state.value
         if (draft.busy) return
-        val connection = if (disconnect) null else draft.verified ?: return
+        val old = saved
+        val connection = when {
+            disconnect -> null
+            draft.verified == null -> return
+            draft.canResume && draft.resumeWithKey && old?.server == draft.verified.server ->
+                Connection(old.server, draft.verified.key, draft.verified.allowHttp, old.id)
+            else -> draft.verified
+        }
         state.value = draft.copy(busy = true)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { store.save(connection) }
                 saved = connection
+                if (old != null && old.id != connection?.id) dao.stop(old.id)
+                if (connection != null) {
+                    dao.resume(connection.id)
+                    dao.unfinished().forEach(::schedule)
+                }
                 home()
             } catch (e: CancellationException) {
                 throw e

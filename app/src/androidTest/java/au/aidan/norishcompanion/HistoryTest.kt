@@ -60,6 +60,25 @@ class HistoryTest {
     }
 
     @Test
+    fun authRecoveryPreservesQueuedJobIdsAndStopsOtherConnections() = runBlocking {
+        val pending = Attempt(record.id, url)
+        val job = Attempt(record.id, other, stage = Stage.Queued, recipeId = "job")
+        dao.create(record, listOf(pending, job))
+        dao.applyStatus(job.id, ImportResponse(Stage.Auth), pause = false)
+        assertTrue(dao.needsAuth(record.connectionId))
+        dao.resume("replacement")
+        assertTrue(dao.unfinished().isEmpty())
+        dao.resume(record.connectionId)
+        assertEquals(Stage.Pending, dao.find(pending.id)?.stage)
+        assertEquals(Stage.Queued, dao.find(job.id)?.stage)
+        assertEquals("job", dao.find(job.id)?.recipeId)
+        assertEquals(0, dao.claim(job.id, record.connectionId))
+        dao.stop(record.connectionId)
+        assertTrue(dao.unfinished().isEmpty())
+        assertEquals(Stage.Stopped, dao.find(job.id)?.stage)
+    }
+
+    @Test
     fun doubleTapsOnlyCreateOneRetryAndOneSkippedSubmission() = runBlocking {
         val failed = Attempt(record.id, url, stage = Stage.Failed)
         dao.create(record, listOf(failed))
