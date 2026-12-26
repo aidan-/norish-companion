@@ -72,7 +72,17 @@ class UiPreviewActivity : ComponentActivity() {
 @Composable
 private fun HistorySample(empty: Boolean = false, details: Boolean = false) {
     var entries by remember {
-        mutableStateOf(if (empty) emptyList() else listOf(dinner, breakfast))
+        val sample = if (details) {
+            dinner.copy(
+                share = dinner.share.copy(
+                    text = "$text or $oats",
+                    detected = "$soup\n$bread\n$oats"
+                )
+            )
+        } else {
+            dinner
+        }
+        mutableStateOf(if (empty) emptyList() else listOf(sample, breakfast))
     }
     NorishTheme {
         ScreenFrame {
@@ -82,7 +92,18 @@ private fun HistorySample(empty: Boolean = false, details: Boolean = false) {
                 HistoryActions({}, { id ->
                     entries =
                         entries.filter { id != null && it.share.id != id }
-                }, {}, {}),
+                }, {}, {}, { id, url ->
+                    entries = entries.map { entry ->
+                        if (entry.share.id == id) {
+                            entry.copy(
+                                attempts =
+                                entry.attempts + Attempt(id, url, stage = Stage.Queued)
+                            )
+                        } else {
+                            entry
+                        }
+                    }
+                }),
                 initialSelection = if (details) dinner.share.id else null
             )
         }

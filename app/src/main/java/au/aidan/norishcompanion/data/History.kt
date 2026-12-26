@@ -101,6 +101,18 @@ abstract class HistoryDao {
     )
     protected abstract suspend fun latest(shareId: String, url: String): Attempt?
 
+    @Query("SELECT detected FROM ShareRecord WHERE id = :shareId AND connectionId = :connectionId")
+    protected abstract suspend fun detected(shareId: String, connectionId: String): String?
+
+    @Transaction
+    open suspend fun sendSkipped(shareId: String, url: String, connectionId: String): String? {
+        val links = detected(shareId, connectionId) ?: return null
+        if (url !in links.lineSequence() || latest(shareId, url) != null) return null
+        val attempt = Attempt(shareId, url)
+        insert(listOf(attempt))
+        return attempt.id
+    }
+
     @Transaction
     open suspend fun retry(attempt: Attempt): String? {
         val last = latest(attempt.shareId, attempt.url) ?: return null

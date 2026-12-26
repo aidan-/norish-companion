@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -76,20 +77,31 @@ class OnboardingTest {
             awaitText("Failed")
             compose.onNodeWithText("Failed").performClick()
             awaitText("Dinner: $recipe or https://example.org/other")
-            awaitText("$recipe\nhttps://example.org/other")
+            awaitText("Skipped")
+            awaitText("https://example.org/other")
+            server.enqueue(MockResponse().setBody("""{"status":"exists","recipeId":"other"}"""))
+            compose.onNodeWithContentDescription(
+                "Send skipped link"
+            ).performScrollTo().performClick()
+            awaitText("Already exists")
+            assertEquals(
+                """{"url":"https://example.org/other"}""",
+                server.takeRequest().body.readUtf8()
+            )
             server.enqueue(MockResponse().setBody("""{"status":"queued","recipeId":"retry"}"""))
             val status = """{"status":"completed","recipeId":"retry","recipe":{"name":"Soup"}}"""
             server.enqueue(MockResponse().setBody(status))
-            click("Retry")
+            compose.onNodeWithContentDescription("Retry").performScrollTo().performClick()
             awaitText("Imported")
             awaitText("Soup")
+            click("Show 2 attempts")
             awaitText("Failed")
-            assertEquals(5, server.requestCount)
+            assertEquals(6, server.requestCount)
             compose.onNodeWithText("Delete entry").performClick()
             compose.onNodeWithText("Delete").performClick()
             awaitText("Share a recipe")
             assertEquals("test-key", runBlocking { store.read()?.key })
-            compose.onNodeWithText("Connection settings").performClick()
+            compose.onNodeWithContentDescription("Connection settings").performClick()
             click("Disconnect")
             compose.onAllNodes(hasText("Disconnect"))[1].performClick()
             awaitText("Save and continue")

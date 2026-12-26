@@ -58,7 +58,13 @@ fun CompanionScreen(form: Form, model: ConnectionViewModel, onTest: () -> Unit) 
             HistoryScreen(
                 entries,
                 model.connectionId,
-                HistoryActions(model::settings, model::deleteHistory, model::refresh, model::retry)
+                HistoryActions(
+                    model::settings,
+                    model::deleteHistory,
+                    model::refresh,
+                    model::retry,
+                    model::sendSkipped
+                )
             )
         }
         return

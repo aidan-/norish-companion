@@ -95,6 +95,13 @@ class ConnectionViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun schedule(id: String) = ImportWorker.schedule(getApplication(), id)
 
+    fun sendSkipped(shareId: String, url: String) {
+        val connectionId = saved?.id ?: return
+        viewModelScope.launch {
+            dao.sendSkipped(shareId, url, connectionId)?.let(::schedule)
+        }
+    }
+
     fun retry(attempt: Attempt) {
         viewModelScope.launch {
             if (dao.owner(attempt.shareId) == saved?.id) dao.retry(attempt)?.let(::schedule)

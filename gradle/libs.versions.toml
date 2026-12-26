@@ -14,6 +14,7 @@ ktlintPlugin = "15.0.1"
 composeBom = "2026.02.01"
 
 [libraries]
+androidx-compose-icons = { module = "androidx.compose.material:material-icons-core" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 work = { module = "androidx.work:work-runtime", version = "2.11.1" }

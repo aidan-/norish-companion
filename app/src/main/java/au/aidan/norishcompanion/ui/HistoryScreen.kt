@@ -4,16 +4,29 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,9 +36,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import au.aidan.norishcompanion.data.Attempt
 import au.aidan.norishcompanion.data.Entry
@@ -55,7 +70,8 @@ class HistoryActions(
     val settings: () -> Unit,
     val delete: (String?) -> Unit,
     val refresh: (Attempt) -> Unit,
-    val retry: (Attempt) -> Unit
+    val retry: (Attempt) -> Unit,
+    val sendSkipped: (String, String) -> Unit
 )
 
 @Composable
@@ -69,21 +85,31 @@ fun HistoryScreen(
     var confirm by rememberSaveable { mutableStateOf(false) }
     val entry = history.find { it.share.id == selected }
     BackHandler(entry != null) { selected = null }
-    val height = if (history.isEmpty()) Modifier else Modifier.fillMaxHeight()
-    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().then(height).padding(18.dp)) {
-        Text(
-            if (entry == null) "Import history" else "Import details",
-            style = MaterialTheme.typography.headlineMedium,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight().padding(18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (entry == null) "Import history" else "Import details",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineMedium,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold
+            )
             if (entry == null) {
-                TextButton(onClick = actions.settings) { Text("Connection settings") }
-            } else {
-                TextButton(onClick = { selected = null }) { Text("Back") }
+                IconButton(onClick = actions.settings) {
+                    Icon(
+                        Icons.Default.Settings,
+                        "Connection settings",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
-            if (history.isNotEmpty()) {
+        }
+        if (history.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (entry != null) {
+                    TextButton(onClick = { selected = null }) { Text("Back") }
+                    Spacer(Modifier.weight(1f))
+                }
                 TextButton(onClick = { confirm = true }) {
                     Text(if (entry == null) "Clear history" else "Delete entry")
                 }
@@ -92,8 +118,17 @@ fun HistoryScreen(
         if (entry != null) {
             Details(entry, connectionId, actions)
         } else if (history.isEmpty()) {
-            Text("Share a recipe", style = MaterialTheme.typography.titleMedium)
-            Text("Choose Share in your browser or chat app, then select Norish Companion.")
+            Column(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+            ) {
+                Text("Share a recipe", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Choose Share in your browser or chat app, then select Norish Companion.",
+                    textAlign = TextAlign.Center
+                )
+            }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(history, key = { it.share.id }) { item ->
@@ -144,44 +179,108 @@ fun HistoryScreen(
 
 @Composable
 private fun Details(entry: Entry, connectionId: String?, actions: HistoryActions) {
-    val attempts = entry.attempts.sortedByDescending { it.created }
+    val attempts = entry.attempts.sortedByDescending { it.created }.groupBy { it.url }
+    val links = entry.share.detected.lines().filter { it.isNotBlank() }.distinct()
     val current = entry.share.connectionId == connectionId
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Original shared text", fontWeight = FontWeight.Bold)
-            SelectionContainer { Text(entry.share.text) }
-        }
-        item {
-            Text("Detected links", fontWeight = FontWeight.Bold)
-            SelectionContainer { Text(entry.share.detected) }
-        }
-        items(attempts, key = { it.id }) { attempt ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HorizontalDivider()
-                Text(timestamp(attempt.created), style = MaterialTheme.typography.labelMedium)
-                attempt.name?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-                Text(
-                    if (attempt.stage ==
-                        Stage.Pending
-                    ) {
-                        "Selected URL"
-                    } else {
-                        "Sent URL"
-                    },
-                    fontWeight = FontWeight.Bold
-                )
-                SelectionContainer { Text(attempt.url) }
-                AttemptStatus(attempt)
-                if (current && attempt.paused) {
-                    TextButton(onClick = { actions.refresh(attempt) }) { Text("Refresh status") }
-                }
-                if (current &&
-                    attempt.stage == Stage.Failed &&
-                    attempts.first { it.url == attempt.url } == attempt
+            Surface(shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(onClick = { actions.retry(attempt) }) { Text("Retry") }
+                    Text("Original shared text", style = MaterialTheme.typography.titleMedium)
+                    SelectionContainer {
+                        Text(entry.share.text, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(
+                        "${timestamp(
+                            entry.share.created
+                        )} · ${attempts.size} of ${links.size} selected",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
+        items(links, key = { it }) { url ->
+            LinkCard(entry.share.id, url, attempts[url].orEmpty(), current, actions)
+        }
+    }
+}
+
+@Composable
+private fun LinkCard(
+    shareId: String,
+    url: String,
+    attempts: List<Attempt>,
+    current: Boolean,
+    actions: HistoryActions
+) {
+    val latest = attempts.firstOrNull()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(20.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusBadge(latest?.stage)
+                latest?.name?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                SelectionContainer { Text(url, style = MaterialTheme.typography.bodyMedium) }
+                latest?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (attempts.size > 1) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "Hide attempts" else "Show ${attempts.size} attempts")
+                    }
+                    if (expanded) {
+                        attempts.forEach { attempt ->
+                            HorizontalDivider()
+                            Text(
+                                timestamp(attempt.created),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            AttemptStatus(attempt)
+                        }
+                    }
+                }
+            }
+            if (current && latest == null) {
+                FilledIconButton(onClick = { actions.sendSkipped(shareId, url) }) {
+                    Icon(Icons.AutoMirrored.Filled.Send, "Send skipped link")
+                }
+            } else if (current &&
+                latest != null &&
+                (latest.stage == Stage.Failed || latest.paused)
+            ) {
+                FilledIconButton(onClick = {
+                    if (latest.paused) actions.refresh(latest) else actions.retry(latest)
+                }) {
+                    Icon(Icons.Default.Refresh, if (latest.paused) "Refresh status" else "Retry")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(stage: Stage?) {
+    val colors = MaterialTheme.colorScheme
+    val (icon, tint) = when (stage) {
+        Stage.Imported, Stage.Exists -> Icons.Default.CheckCircle to colors.primary
+        Stage.Failed, Stage.Unknown, Stage.Stopped -> Icons.Default.Warning to colors.error
+        null -> Icons.Default.Close to colors.onSurfaceVariant
+        else -> Icons.Default.Info to colors.primary
+    }
+    Surface(shape = RoundedCornerShape(50), color = tint.copy(alpha = 0.1f), contentColor = tint) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, null, Modifier.size(16.dp))
+            Text(stage?.label ?: "Skipped", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
