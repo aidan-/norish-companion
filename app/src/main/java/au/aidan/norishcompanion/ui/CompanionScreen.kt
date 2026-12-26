@@ -92,7 +92,6 @@ fun ConnectionScreen(form: Form, actions: ConnectionActions, onTest: () -> Unit)
     BackHandler(settings) { if (!form.busy) actions.home() }
     ScreenFrame {
         if (form.screen == Screen.Loading) {
-            CircularProgressIndicator()
             return@ScreenFrame
         }
         Column(

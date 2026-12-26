@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import au.aidan.norishcompanion.ui.CompanionScreen
 import au.aidan.norishcompanion.ui.ConnectionViewModel
@@ -38,7 +39,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { model.form.value.screen == Screen.Loading }
+        splash.setOnExitAnimationListener { provider ->
+            provider.view.animate().alpha(0f).setDuration(150L).withEndAction { provider.remove() }
+                .start()
+        }
         if (savedInstanceState == null) receive(intent)
         enableEdgeToEdge()
         setContent {
