@@ -26,7 +26,7 @@ Use the committed Gradle wrapper from the repository root. Dependency and plugin
 | `./gradlew installDebug` | Install on a connected device or emulator |
 | `./gradlew connectedDebugAndroidTest` | Run instrumented tests on a clean emulator with no other devices connected |
 
-GitHub Actions runs on pull requests and pushes to `master`. Download `norish-companion-debug` from a successful workflow run or find the local APK at `app/build/outputs/apk/debug/app-debug.apk`.
+GitHub Actions runs on pull requests and pushes to `main`. Download `norish-companion-debug` from a successful workflow run or find the local APK at `app/build/outputs/apk/debug/app-debug.apk`.
 
 Debug builds install as **Norish Companion Debug** (`au.aidan.norishcompanion.debug`), separate from the release app (`au.aidan.norishcompanion`). Each has its own credentials and history. See the [release guide](RELEASING.md) for the first-install transition, signing and tag-based publication.
 

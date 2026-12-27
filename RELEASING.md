@@ -40,7 +40,7 @@ bash scripts/sign-release.sh v0.1.0
 
 ## Configure GitHub once
 
-1. Connect a GitHub repository as `origin` and push `master` with the workflows. Enable GitHub Actions.
+1. Connect a GitHub repository as `origin` and push `main` with the workflows. Enable GitHub Actions.
 2. In **Settings → Environments**, create `release`. Restrict deployment to trusted `v*` tags. Protect creation and modification of those tags with a repository ruleset; tag authors control the code used for signing.
 3. Add the following to the **release environment**:
 
