@@ -77,4 +77,4 @@ Norish Companion is an independent, unofficial project. It’s not affiliated wi
 
 ---
 
-Built with Kotlin and Jetpack Compose. [Development guide](DEVELOPMENT.md) · [Release guide](RELEASING.md)
+Built with Kotlin and Jetpack Compose. [MIT License](LICENSE) · [Development guide](DEVELOPMENT.md) · [Release guide](RELEASING.md)
