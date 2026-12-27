@@ -1,4 +1,15 @@
 *.iml
+# Android signing material and generated packages
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.apk
+*.aab
+*.idsig
+keystore.properties
+signing.properties
 .gradle
 /local.properties
 # Android Studio / IntelliJ

@@ -5,6 +5,14 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+val releaseVersion = providers.gradleProperty("norishVersion").get()
+val component = "(0|[1-9][0-9]{0,2})"
+val (major, minor, patch) = requireNotNull(
+    Regex("$component\\.$component\\.$component").matchEntire(releaseVersion)
+) { "norishVersion must be MAJOR.MINOR.PATCH (0–999 per component)" }.destructured
+val releaseCode = major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+require(releaseCode > 0) { "Android requires a positive version code" }
+
 android {
     namespace = "au.aidan.norishcompanion"
     compileSdk {
@@ -15,17 +23,20 @@ android {
         applicationId = "au.aidan.norishcompanion"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = releaseCode
+        versionName = releaseVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }

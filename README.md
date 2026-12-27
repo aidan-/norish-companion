@@ -28,11 +28,13 @@ Use the committed Gradle wrapper from the repository root. Dependency and plugin
 | `./gradlew ktlintCheck` | Check formatting without editing files |
 | `./gradlew testDebugUnitTest` | Run local debug unit tests |
 | `./gradlew lintDebug` | Run Android Lint |
-| `./gradlew check assembleDebug` | Run CI checks and build a debug APK |
+| `./gradlew check assembleDebug assembleRelease` | Run CI checks and build debug and unsigned release APKs |
 | `./gradlew installDebug` | Install on a connected device or emulator |
 | `./gradlew connectedDebugAndroidTest` | Run instrumented tests on a device or emulator |
 
 GitHub Actions runs on pull requests and pushes to `master`. Download `norish-companion-debug` from a successful workflow run or find the local APK at `app/build/outputs/apk/debug/app-debug.apk`.
+
+Debug builds install as **Norish Companion Debug** (`au.aidan.norishcompanion.debug`), separate from the release app (`au.aidan.norishcompanion`). Each has its own credentials and history. See the [release guide](RELEASING.md) for the first-install transition, signing and tag-based publication.
 
 ## Fast UI iteration
 
@@ -43,7 +45,7 @@ For on-device changes, enable **Settings → Editor → Live Edit**. Duplicate t
 To jump directly to a screen after installing the debug build:
 
 ```sh
-adb shell am start -n au.aidan.norishcompanion/.UiPreviewActivity --es screen multiple
+adb shell am start -n au.aidan.norishcompanion.debug/au.aidan.norishcompanion.UiPreviewActivity --es screen multiple
 ```
 
 Replace `multiple` with `history`, `details`, `empty`, `connect`, `settings`, `single`, `results` or `invalid`. Relaunch to reset the sample data.
@@ -65,7 +67,7 @@ If Norish rejects credentials, open **Connection settings**, test and save the k
 Install the debug build and simulate a two-link share with:
 
 ```sh
-adb shell 'am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Recipes: https://example.org/soup and https://example.org/bread" -p au.aidan.norishcompanion'
+adb shell 'am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Recipes: https://example.org/soup and https://example.org/bread" -p au.aidan.norishcompanion.debug'
 ```
 
-Omit `-p au.aidan.norishcompanion` to let Android resolve the target.
+Omit `-p au.aidan.norishcompanion.debug` to let Android resolve the target.

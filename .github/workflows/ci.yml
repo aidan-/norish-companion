@@ -22,8 +22,8 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v5
-      - name: Check formatting, lint, run unit tests and build APK
-        run: ./gradlew check assembleDebug
+      - name: Check formatting, lint, run unit tests and build both variants
+        run: ./gradlew check assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: norish-companion-debug
