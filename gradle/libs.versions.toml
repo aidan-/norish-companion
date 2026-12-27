@@ -9,7 +9,7 @@ lifecycleRuntimeKtx = "2.9.4"
 okhttp = "4.12.0"
 coroutines = "1.10.2"
 activityCompose = "1.8.0"
-kotlin = "2.2.10"
+kotlin = "2.5.0"
 ktlintPlugin = "15.0.1"
 composeBom = "2026.02.01"
 
