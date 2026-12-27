@@ -1,73 +1,80 @@
-# Norish Companion
+<p align="center">
+  <img src="docs/images/icon.svg" width="96" alt="">
+</p>
 
-An Android companion for sharing recipe links to a self-hosted [Norish](https://github.com/norish-recipes/norish) server. See the [MVP plan](plans/android-companion.md).
+<h1 align="center">Norish Companion</h1>
 
-## Connect to Norish
+<p align="center">
+  <strong>Save recipes to your own <a href="https://github.com/norish-recipes/norish">Norish</a> server from Android’s Share menu.</strong><br>
+  An unofficial companion for Android 8.0 and later.
+</p>
 
-Enter your server URL and a key from Norish’s API key settings. Choose **Test connection**, then **Save and continue**. The test runs an authenticated recipe search and works with an empty library. The key is encrypted locally using Android Keystore. Use **Connection settings** to change or remove it.
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#import-history">Import history</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="DEVELOPMENT.md">Development</a>
+</p>
 
-Prefer HTTPS. HTTP requires explicit consent because it exposes the key and recipe links in transit.
+<p align="center">
+  <img src="docs/images/share.png" width="31%" alt="Choosing one of two recipe links in a shared message">
+  &nbsp;
+  <img src="docs/images/history.png" width="31%" alt="Import history in dark mode, with imported, failed and queued recipes">
+  &nbsp;
+  <img src="docs/images/details.png" width="31%" alt="Import details showing the original message, a retry button and a skipped recipe">
+</p>
 
-## Development setup
+Found a recipe in your browser? Tap **Share → Norish Companion → Import**. You can go straight back to reading while Norish imports the recipe.
 
-Open the repository root in Android Studio and sync Gradle. In SDK Manager install Android SDK Platform 37.0, Build-Tools 36.0.0 and Platform-Tools. Use a device or emulator running Android 8.0 (API 26) or newer.
+If a friend sends a soup recipe, a bread recipe and a link to their favourite bakery in one message, share the whole message. Pick the two recipes and leave the bakery unchecked. Only the links you choose go to Norish.
 
-For terminal builds, use JDK 21 as in CI or Android Studio's bundled JDK. Set `ANDROID_HOME` to your SDK directory or let Android Studio write `sdk.dir` in `local.properties`. For a default macOS installation:
+## Get started
 
-```sh
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-export ANDROID_HOME="$HOME/Library/Android/sdk"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
-```
+You’ll need a self-hosted [Norish instance](https://github.com/norish-recipes/norish) that your phone can reach, either directly or over a VPN.
 
-Use the committed Gradle wrapper from the repository root. Dependency and plugin versions live in `gradle/libs.versions.toml`.
+1. **Install the app.** The first signed APK is coming to [GitHub Releases](https://github.com/aidan-/norish-companion/releases). Until then, you can [build from source](DEVELOPMENT.md#development-setup).
+2. **Create an API key.** In Norish, open **Settings → API keys** and create a key for your phone.
+3. **Connect.** Enter your server URL (for example, `https://recipes.example.com`) and API key. Tap **Test connection**, then **Save and continue**.
+4. **Share a recipe.** Choose **Norish Companion** from the Android Share menu in any app that shares links as text. Confirm the link or select several to import separately.
 
-| Command | Purpose |
+The companion recognises HTTP and HTTPS links and removes exact repeats within a share. Norish handles the recipe extraction, so supported sites depend on your server.
+
+## Import history
+
+Tap **Done** after sending a link. If you’re offline, the app saves the request on your phone and waits for connectivity. Open **Import history** to follow progress, or pull down to check for updates.
+
+| Status | What it means |
 | --- | --- |
-| `./gradlew ktlintFormat` | Apply Kotlin formatting from `.editorconfig` |
-| `./gradlew ktlintCheck` | Check formatting without editing files |
-| `./gradlew testDebugUnitTest` | Run local debug unit tests |
-| `./gradlew lintDebug` | Run Android Lint |
-| `./gradlew check assembleDebug assembleRelease` | Run CI checks and build debug and unsigned release APKs |
-| `./gradlew installDebug` | Install on a connected device or emulator |
-| `./gradlew connectedDebugAndroidTest` | Run instrumented tests on a device or emulator |
+| **Queued** or **Importing** | Norish accepted the link. The app checks progress in the background. |
+| **Imported** or **Already imported** | The recipe is in your Norish library. |
+| **Retrying** | A temporary problem interrupted the request. The card shows when the app will try again. |
+| **Failed** | Open the entry for details. Tap the retry icon to try again. |
+| **Skipped** | You left this link unchecked. Tap the send icon to import it later. |
 
-GitHub Actions runs on pull requests and pushes to `master`. Download `norish-companion-debug` from a successful workflow run or find the local APK at `app/build/outputs/apk/debug/app-debug.apk`.
+Tap a history card to review the original message, open a link in your browser or copy its URL.
 
-Debug builds install as **Norish Companion Debug** (`au.aidan.norishcompanion.debug`), separate from the release app (`au.aidan.norishcompanion`). Each has its own credentials and history. See the [release guide](RELEASING.md) for the first-install transition, signing and tag-based publication.
+<details>
+<summary><strong>What if an import gets stuck?</strong></summary>
 
-## Fast UI iteration
+- **Import already in progress:** Norish is already processing that URL and didn’t return a tracking ID. Check your library for the result.
+- **Automatic checks paused:** Pull down on the history list or open the entry and tap the refresh icon. This checks the existing job without submitting the recipe again.
+- **Authentication required:** Tap the warning in history, test your credentials and save. If you replace your key, choose **Resume imports** only when the new key belongs to the same account on the same server.
+- **Server unreachable:** Check that your phone can open the server URL. If Norish is only available at home, reconnect to your home network or VPN.
 
-Select the **debug** variant in Android Studio and open [UiPreviews.kt](app/src/debug/java/au/aidan/norishcompanion/UiPreviews.kt) in **Split** view. Pin the light or dark preview you want to work on while editing the screen source. The previews use the app’s composables with fixed sample data and simulated actions.
+</details>
 
-For on-device changes, enable **Settings → Editor → Live Edit**. Duplicate the Android App run configuration, choose **Launch → Specified Activity** (`au.aidan.norishcompanion.UiPreviewActivity`), and set **Launch Flags** to `--es screen multiple`. Run once on your phone. Supported composable body edits made in Android Studio can update the running screen. Structural changes or edits outside the IDE may require a rerun.
+## Privacy
 
-To jump directly to a screen after installing the debug build:
+The app connects directly to your Norish server. It encrypts your API key using Android Keystore. **Use HTTPS** whenever possible: plain HTTP exposes your key and recipe URLs in transit.
 
-```sh
-adb shell am start -n au.aidan.norishcompanion.debug/au.aidan.norishcompanion.UiPreviewActivity --es screen multiple
-```
+Your phone keeps the original shared text, including any private messages and skipped links, in local history. Changing connections doesn’t erase it. Use **Delete entry** or **Clear history** to remove local records without deleting recipes from Norish.
 
-Replace `multiple` with `history`, `details`, `empty`, `connect`, `settings`, `single`, `results` or `invalid`. Relaunch to reset the sample data.
+## Acknowledgements and transparency
 
-## Testing text shares
+Norish Companion is an independent, unofficial project. It’s not affiliated with, endorsed by or maintained by the Norish team. Please [report companion app issues here](https://github.com/aidan-/norish-companion/issues).
 
-Choose **Share → Norish Companion** in a browser or chat app. Confirm one link or select the recipes you want to send. Each selected link makes a separate request. **Queued** means Norish accepted the request. You can tap **Done** and follow progress in **Import history** while the app checks in the background.
+**AI-assisted development.** AI tools helped design the interface and app icon, write and review code, develop tests and prepare the documentation. The companion app itself doesn’t send your shared text or links to an AI service. Any use of AI for recipe imports depends on how your Norish server is configured.
 
-Tap a share to see the original message, all detected links and individual attempts. This information is stored locally, including any private text in the message. Delete an entry or clear history to remove the local records. This stops pending work and leaves recipes already sent to Norish intact.
+---
 
-## Offline and error recovery
-
-Imports wait for connectivity. WorkManager retries temporary submission failures up to five times, after roughly 30 seconds, 1, 2, 4 and 8 minutes. A longer `Retry-After` takes precedence. Once Norish returns a job ID, recovery checks that job instead of posting again.
-
-Norish deduplicates imports by URL. **Already imported** means the recipe exists. **Import already in progress** means Norish returned a conflict without a trackable job ID; check Norish for the result. Use **Retry** on failed submissions or **Refresh status** when automatic status checks pause.
-
-If Norish rejects credentials, open **Connection settings**, test and save the key. For a replacement key on the same server, explicitly select **Resume imports** only if it belongs to the same account. Changing servers or saving a different key without opting in stops the previous connection’s work.
-
-Install the debug build and simulate a two-link share with:
-
-```sh
-adb shell 'am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Recipes: https://example.org/soup and https://example.org/bread" -p au.aidan.norishcompanion.debug'
-```
-
-Omit `-p au.aidan.norishcompanion.debug` to let Android resolve the target.
+Built with Kotlin and Jetpack Compose. [Development guide](DEVELOPMENT.md) · [Release guide](RELEASING.md)
