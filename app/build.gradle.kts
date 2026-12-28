@@ -16,7 +16,7 @@ require(releaseCode > 0) { "Android requires a positive version code" }
 android {
     namespace = "au.aidan.norishcompanion"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
