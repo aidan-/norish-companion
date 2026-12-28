@@ -22,7 +22,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v6
       - name: Check formatting, lint, run unit tests and build both variants
         run: ./gradlew check assembleDebug assembleRelease

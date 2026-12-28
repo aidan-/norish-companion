@@ -4,7 +4,7 @@
 
 ## Development setup
 
-Open the repository root in Android Studio and sync Gradle. In SDK Manager install Android SDK Platform 37.0, Build-Tools 36.0.0 and Platform-Tools. Use a device or emulator running Android 8.0 (API 26) or newer.
+Open the repository root in Android Studio and sync Gradle. In SDK Manager install Android SDK Platform 37.1, Build-Tools 36.0.0 and Platform-Tools. Use a device or emulator running Android 8.0 (API 26) or newer.
 
 For terminal builds, use JDK 21 as in CI or Android Studio's bundled JDK. Set `ANDROID_HOME` to your SDK directory or let Android Studio write `sdk.dir` in `local.properties`. For a default macOS installation:
 
